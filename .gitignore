@@ -5,3 +5,4 @@
 /vendor/
 /.idea/
 .vscode/
+/config/database.php
