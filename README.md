@@ -1,3 +1,4 @@
+
 HearEase
 
 Project Overview
@@ -36,3 +37,6 @@ Database Tables
 4. Messages
 5. Notifications
 6. Resources
+
+# wp-project
+
