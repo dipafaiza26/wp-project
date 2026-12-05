@@ -1,0 +1,7 @@
+/config/database.php
+/uploads/*
+!/uploads/.gitkeep
+.env
+/vendor/
+/.idea/
+.vscode/
