@@ -81,9 +81,9 @@ $name = $_SESSION['name'] ?? 'User';
                     <p class="text-muted">
                         Manage your appointments.
                     </p>
-                    <button class="btn btn-secondary" disabled>
-                        Coming Soon
-                    </button>
+                    <a href="appointment.php" class="btn btn-primary">
+                       Book Appointment
+                    </a>
                 </div>
             </div>
         </div>
