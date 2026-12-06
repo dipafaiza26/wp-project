@@ -9,8 +9,8 @@ $error = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $email = trim($_POST['email']);
-    $password = $_POST['password'];
+    $email = trim($_POST['email'] ?? '');
+    $password = $_POST['password'] ?? '';
 
     if (empty($email) || empty($password)) {
         $error = "Please enter email and password.";
@@ -28,7 +28,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $_SESSION['email'] = $user['email'];
                 $_SESSION['role'] = $user['role'];
 
-                header("Location: ../index.php");
+                header("Location: dashboard.php");
                 exit;
 
             } else {
@@ -44,36 +44,116 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 ?>
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
+
 <head>
-    <title>HearEase Login</title>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Login - HearEase</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+          rel="stylesheet">
+
 </head>
-<body>
 
-    <h2>Login to HearEase</h2>
+<body class="bg-light">
 
-    <p style="color:red;">
-        <?php echo htmlspecialchars($error); ?>
-    </p>
+<div class="container min-vh-100 d-flex justify-content-center align-items-center">
 
-    <form method="POST">
+    <div class="card shadow p-4" style="max-width: 450px; width: 100%;">
 
-        <label>Email:</label><br>
-        <input type="email" name="email" required>
-        <br><br>
+        <div class="text-center mb-4">
 
-        <label>Password:</label><br>
-        <input type="password" name="password" required>
-        <br><br>
+            <h2 class="text-primary fw-bold">HearEase</h2>
 
-        <button type="submit">Login</button>
+            <h4 class="mt-3">Login to Your Account</h4>
 
-    </form>
+            <p class="text-muted">
+                Welcome back! Please login to continue.
+            </p>
 
-    <p>
-        Don't have an account?
-        <a href="signup.php">Sign Up</a>
-    </p>
+        </div>
+
+        <?php if ($error): ?>
+
+            <div class="alert alert-danger">
+                <?php echo htmlspecialchars($error); ?>
+            </div>
+
+        <?php endif; ?>
+
+        <form method="POST">
+
+            <div class="mb-3">
+
+                <label class="form-label">Email Address</label>
+
+                <input type="email"
+                       name="email"
+                       class="form-control"
+                       placeholder="Enter your email"
+                       required>
+
+            </div>
+
+            <div class="mb-3">
+
+                <label class="form-label">Password</label>
+
+                <input type="password"
+                       name="password"
+                       id="password"
+                       class="form-control"
+                       placeholder="Enter your password"
+                       required>
+
+            </div>
+
+            <div class="form-check mb-4">
+
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="showPassword">
+
+                <label class="form-check-label" for="showPassword">
+                    Show Password
+                </label>
+
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100">
+                Login
+            </button>
+
+        </form>
+
+        <div class="text-center mt-4">
+
+            <p class="mb-0">
+                Don't have an account?
+                <a href="signup.php" class="text-decoration-none fw-bold">
+                    Sign Up
+                </a>
+            </p>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+document.getElementById('showPassword').addEventListener('change', function () {
+
+    document.getElementById('password').type =
+        this.checked ? 'text' : 'password';
+
+});
+
+</script>
 
 </body>
 </html>

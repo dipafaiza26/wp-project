@@ -97,61 +97,99 @@ $user = $stmt->fetch();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Profile - HearEase</title>
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
-<body>
 
-    <h1>My Profile</h1>
+<body class="bg-light">
 
-    <?php if ($message): ?>
-        <p><?php echo htmlspecialchars($message); ?></p>
-    <?php endif; ?>
+    <div class="container mt-5 mb-5">
 
-    <?php if ($user): ?>
+        <div class="card shadow p-4 mx-auto" style="max-width: 650px;">
 
-        <h3>Personal Information</h3>
+            <h1 class="text-center mb-4">My Profile</h1>
 
-        <p>Name: <?php echo htmlspecialchars($user['name']); ?></p>
-        <p>Email: <?php echo htmlspecialchars($user['email']); ?></p>
+            <?php if ($message): ?>
+                <div class="alert alert-success">
+                    <?php echo htmlspecialchars($message); ?>
+                </div>
+            <?php endif; ?>
 
-        <h3>Edit Accessibility Information</h3>
+            <?php if ($user): ?>
 
-        <form method="POST">
+                <h3 class="mb-3">Personal Information</h3>
 
-            <label>Phone:</label><br>
-            <input type="text" name="phone"
-                maxlength="20"
-                value="<?php echo htmlspecialchars($user['phone'] ?? ''); ?>">
-            <br><br>
+                <div class="mb-4">
+                    <p><strong>Name:</strong> <?php echo htmlspecialchars($user['name']); ?></p>
+                    <p><strong>Email:</strong> <?php echo htmlspecialchars($user['email']); ?></p>
+                </div>
 
-            <label>Hearing Needs:</label><br>
-            <input type="text" name="hearing_needs"
-                maxlength="255"
-                value="<?php echo htmlspecialchars($user['hearing_needs'] ?? ''); ?>">
-            <br><br>
+                <hr>
 
-            <label>Communication Preference:</label><br>
-            <input type="text" name="communication_preference"
-                maxlength="100"
-                value="<?php echo htmlspecialchars($user['communication_preference'] ?? ''); ?>">
-            <br><br>
+                <h3 class="mb-3">Edit Accessibility Information</h3>
 
-            <button type="submit">Update Profile</button>
+                <form method="POST">
 
-        </form>
+                    <div class="mb-3">
+                        <label class="form-label">Phone:</label>
+                        <input
+                            type="text"
+                            name="phone"
+                            class="form-control"
+                            maxlength="20"
+                            value="<?php echo htmlspecialchars($user['phone'] ?? ''); ?>">
+                    </div>
 
-    <?php else: ?>
+                    <div class="mb-3">
+                        <label class="form-label">Hearing Needs:</label>
+                        <input
+                            type="text"
+                            name="hearing_needs"
+                            class="form-control"
+                            maxlength="255"
+                            value="<?php echo htmlspecialchars($user['hearing_needs'] ?? ''); ?>">
+                    </div>
 
-        <p>User profile not found.</p>
+                    <div class="mb-3">
+                        <label class="form-label">Communication Preference:</label>
+                        <input
+                            type="text"
+                            name="communication_preference"
+                            class="form-control"
+                            maxlength="100"
+                            value="<?php echo htmlspecialchars($user['communication_preference'] ?? ''); ?>">
+                    </div>
 
-    <?php endif; ?>
+                    <button type="submit" class="btn btn-primary w-100">
+                        Update Profile
+                    </button>
 
-    <br><br>
+                </form>
 
-    <a href="change_password.php">Change Password</a>
+            <?php else: ?>
 
-    <br><br>
+                <div class="alert alert-warning">
+                    User profile not found.
+                </div>
 
-    <a href="../index.php">Back to Home</a>
+            <?php endif; ?>
+
+            <div class="mt-4 d-flex flex-wrap gap-2">
+
+                <a href="change_password.php" class="btn btn-outline-primary">
+                    Change Password
+                </a>
+
+                <a href="../index.php" class="btn btn-outline-secondary">
+                    Back to Home
+                </a>
+
+            </div>
+
+        </div>
+
+    </div>
 
 </body>
 </html>

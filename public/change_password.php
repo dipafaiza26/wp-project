@@ -10,6 +10,7 @@ if (!isset($_SESSION['user_id'])) {
 require_once __DIR__ . '/../config/database.php';
 
 $message = "";
+$messageType = "";
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -27,14 +28,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$user || !password_verify($current_password, $user['password_hash'])) {
 
         $message = "Current password is incorrect.";
+        $messageType = "danger";
 
     } elseif (strlen($new_password) < 8) {
 
         $message = "New password must be at least 8 characters.";
+        $messageType = "danger";
 
     } elseif ($new_password !== $confirm_password) {
 
         $message = "New passwords do not match.";
+        $messageType = "danger";
 
     } else {
 
@@ -50,6 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
 
         $message = "Password changed successfully!";
+        $messageType = "success";
     }
 }
 
@@ -57,40 +62,112 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Change Password - HearEase</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+          rel="stylesheet">
 </head>
-<body>
 
-    <h1>Change Password</h1>
+<body class="bg-light">
 
-    <p><?php echo htmlspecialchars($message); ?></p>
+<div class="container mt-5 mb-5">
 
-    <form method="POST">
+    <div class="card shadow p-4 mx-auto" style="max-width: 500px;">
 
-        <label>Current Password:</label><br>
-        <input type="password" name="current_password" required>
-        <br><br>
+        <h2 class="text-center mb-2">Change Password</h2>
 
-        <label>New Password:</label><br>
-        <input type="password" name="new_password"
-               minlength="8" required>
-        <br><br>
+        <p class="text-center text-muted mb-4">
+            Update your account password securely.
+        </p>
 
-        <label>Confirm New Password:</label><br>
-        <input type="password" name="confirm_password"
-               minlength="8" required>
-        <br><br>
+        <?php if ($message): ?>
+            <div class="alert alert-<?php echo $messageType; ?>">
+                <?php echo htmlspecialchars($message); ?>
+            </div>
+        <?php endif; ?>
 
-        <button type="submit">Change Password</button>
+        <form method="POST">
 
-    </form>
+            <div class="mb-3">
+                <label class="form-label">Current Password</label>
+                <input type="password"
+                       name="current_password"
+                       id="current_password"
+                       class="form-control"
+                       required>
+            </div>
 
-    <br>
+            <div class="mb-3">
+                <label class="form-label">New Password</label>
+                <input type="password"
+                       name="new_password"
+                       id="new_password"
+                       class="form-control"
+                       minlength="8"
+                       required>
+            </div>
 
-    <a href="profile.php">Back to Profile</a>
+            <div class="mb-3">
+                <label class="form-label">Confirm New Password</label>
+                <input type="password"
+                       name="confirm_password"
+                       id="confirm_password"
+                       class="form-control"
+                       minlength="8"
+                       required>
+            </div>
+
+            <div class="form-check mb-4">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="showPassword">
+
+                <label class="form-check-label" for="showPassword">
+                    Show Password
+                </label>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100">
+                Change Password
+            </button>
+
+        </form>
+
+        <div class="mt-4 text-center">
+            <a href="profile.php" class="btn btn-outline-secondary">
+                Back to Profile
+            </a>
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+document.getElementById('showPassword').addEventListener('change', function () {
+
+    const fields = [
+        'current_password',
+        'new_password',
+        'confirm_password'
+    ];
+
+    fields.forEach(function(id) {
+
+        document.getElementById(id).type =
+            this.checked ? 'text' : 'password';
+
+    }, this);
+
+});
+
+</script>
 
 </body>
 </html>
