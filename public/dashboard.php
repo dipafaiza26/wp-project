@@ -8,6 +8,7 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $name = $_SESSION['name'] ?? 'User';
+$role = strtolower(trim($_SESSION['role'] ?? 'user'));
 
 ?>
 
@@ -49,86 +50,166 @@ $name = $_SESSION['name'] ?? 'User';
 <div class="container mt-5">
 
     <div class="card shadow-sm p-4 mb-4">
-        <h2>Welcome, <?php echo htmlspecialchars($name); ?>!</h2>
+
+        <h2>
+            Welcome, <?php echo htmlspecialchars($name); ?>!
+        </h2>
 
         <p class="text-muted mb-0">
             Welcome to HearEase Deaf & Hard-of-Hearing Support System.
         </p>
+
+        <p class="mt-2 mb-0">
+            <strong>Role:</strong>
+            <?php echo htmlspecialchars(ucfirst($role)); ?>
+        </p>
+
     </div>
 
     <h4 class="mb-4">Your Dashboard</h4>
 
     <div class="row g-4">
 
+        <!-- Profile -->
         <div class="col-md-6 col-lg-4">
             <div class="card shadow-sm h-100 p-3">
                 <div class="card-body">
+
                     <h5>My Profile</h5>
+
                     <p class="text-muted">
                         View and update your personal information.
                     </p>
+
                     <a href="profile.php" class="btn btn-primary">
                         View Profile
                     </a>
+
                 </div>
             </div>
         </div>
 
+        <!-- Appointments -->
         <div class="col-md-6 col-lg-4">
             <div class="card shadow-sm h-100 p-3">
                 <div class="card-body">
+
                     <h5>Appointments</h5>
+
                     <p class="text-muted">
                         Manage your appointments.
                     </p>
+
                     <a href="appointment.php" class="btn btn-primary">
-                       Book Appointment
+                        Book Appointment
                     </a>
+
                 </div>
             </div>
         </div>
 
+        <!-- Messages -->
         <div class="col-md-6 col-lg-4">
             <div class="card shadow-sm h-100 p-3">
                 <div class="card-body">
+
                     <h5>Messages</h5>
+
                     <p class="text-muted">
                         Communicate through text messages.
                     </p>
+
                     <button class="btn btn-secondary" disabled>
                         Coming Soon
                     </button>
+
                 </div>
             </div>
         </div>
 
+        <!-- Notifications -->
         <div class="col-md-6 col-lg-4">
             <div class="card shadow-sm h-100 p-3">
                 <div class="card-body">
+
                     <h5>Notifications</h5>
+
                     <p class="text-muted">
                         Receive important visual notifications.
                     </p>
+
                     <button class="btn btn-secondary" disabled>
                         Coming Soon
                     </button>
+
                 </div>
             </div>
         </div>
 
+        <!-- Resources -->
         <div class="col-md-6 col-lg-4">
             <div class="card shadow-sm h-100 p-3">
                 <div class="card-body">
+
                     <h5>Resources</h5>
+
                     <p class="text-muted">
                         Explore sign language learning resources.
                     </p>
+
                     <button class="btn btn-secondary" disabled>
                         Coming Soon
                     </button>
+
                 </div>
             </div>
         </div>
+
+        <!-- Staff Dashboard -->
+        <?php if ($role === 'staff'): ?>
+
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100 p-3">
+                <div class="card-body">
+
+                    <h5>Staff Dashboard</h5>
+
+                    <p class="text-muted">
+                        View and manage your assigned appointments.
+                    </p>
+
+                    <a href="staff_dashboard.php" class="btn btn-primary">
+                        Open Staff Dashboard
+                    </a>
+
+                </div>
+            </div>
+        </div>
+
+        <?php endif; ?>
+
+        <!-- Family Dashboard -->
+        <?php if ($role === 'family'): ?>
+
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100 p-3">
+                <div class="card-body">
+
+                    <h5>Family Dashboard</h5>
+
+                    <p class="text-muted">
+                        View family information and appointments.
+                    </p>
+
+                    <a href="family_dashboard.php" class="btn btn-primary">
+                        Open Family Dashboard
+                    </a>
+
+                </div>
+            </div>
+        </div>
+
+        <?php endif; ?>
 
     </div>
 
