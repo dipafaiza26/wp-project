@@ -145,7 +145,11 @@ $user = $stmt->fetch();
 
     <?php endif; ?>
 
-    <br>
+    <br><br>
+
+    <a href="change_password.php">Change Password</a>
+
+    <br><br>
 
     <a href="../index.php">Back to Home</a>
 
