@@ -195,9 +195,9 @@ $role = strtolower(trim($_SESSION['role'] ?? 'user'));
                     <p class="text-muted">
                         Communicate through text messages.
                     </p>
-                    <button class="btn btn-secondary" disabled>
-                        Coming Soon
-                    </button>
+                    <a href="messages.php" class="btn btn-primary">
+                        Open messages
+        </a>
                 </div>
             </div>
         </div>
@@ -209,9 +209,10 @@ $role = strtolower(trim($_SESSION['role'] ?? 'user'));
                     <p class="text-muted">
                         Receive important visual notifications.
                     </p>
-                    <button class="btn btn-secondary" disabled>
-                        Coming Soon
-                    </button>
+                     <a href="notifications.php" class="btn btn-primary">
+                        Open notifications
+       
+        </a>
                 </div>
             </div>
         </div>
@@ -223,9 +224,9 @@ $role = strtolower(trim($_SESSION['role'] ?? 'user'));
                     <p class="text-muted">
                         Explore sign language learning resources.
                     </p>
-                    <button class="btn btn-secondary" disabled>
-                        Coming Soon
-                    </button>
+                    <a href="resources.php" class="btn btn-primary">
+                        Open resources
+        </a>
                 </div>
             </div>
         </div>
