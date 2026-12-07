@@ -13,30 +13,49 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $password = $_POST['password'] ?? '';
 
     if (empty($email) || empty($password)) {
+
         $error = "Please enter email and password.";
+
     } else {
 
         try {
+
             $userObj = new User($pdo);
 
             $user = $userObj->login($email, $password);
 
             if ($user) {
 
-                $_SESSION['user_id'] = $user['user_id'];
-                $_SESSION['name'] = $user['name'];
-                $_SESSION['email'] = $user['email'];
-                $_SESSION['role'] = $user['role'];
+                $allowed_roles = ['admin', 'user', 'staff', 'family'];
 
-                header("Location: dashboard.php");
-                exit;
+                if (in_array($user['role'], $allowed_roles, true)) {
+
+                    session_regenerate_id(true);
+
+                    $_SESSION['user_id'] = $user['user_id'];
+                    $_SESSION['name'] = $user['name'];
+                    $_SESSION['email'] = $user['email'];
+                    $_SESSION['role'] = $user['role'];
+
+                    header("Location: dashboard.php");
+                    exit;
+
+                } else {
+
+                    $error = "Invalid user role.";
+
+                }
 
             } else {
+
                 $error = "Invalid email or password.";
+
             }
 
         } catch (PDOException $e) {
+
             $error = "Something went wrong. Please try again.";
+
         }
     }
 }
@@ -133,9 +152,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             <p class="mb-0">
                 Don't have an account?
+
                 <a href="signup.php" class="text-decoration-none fw-bold">
                     Sign Up
                 </a>
+
             </p>
 
         </div>
