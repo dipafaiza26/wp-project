@@ -17,12 +17,75 @@ $isAdmin = ($role === 'admin');
 $message = "";
 $error = "";
 
+$uploadDir = dirname(__DIR__) . '/uploads/resources/';
+
+if (!is_dir($uploadDir)) {
+    mkdir($uploadDir, 0755, true);
+}
+
 // CSRF token
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// Admin resource upload
+$csrfToken = $_SESSION['csrf_token'];
+
+$allowedTypes = [
+    'pdf' => 'application/pdf',
+    'jpg' => 'image/jpeg',
+    'jpeg' => 'image/jpeg',
+    'png' => 'image/png',
+    'doc' => 'application/msword',
+    'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+];
+
+// Validate uploaded file
+function validateResourceFile($file, $allowedTypes)
+{
+    if (!isset($file) || $file['error'] !== UPLOAD_ERR_OK) {
+        return "Please select a valid file.";
+    }
+
+    if ($file['size'] > 10 * 1024 * 1024) {
+        return "File size must be below 10 MB.";
+    }
+
+    $extension = strtolower(
+        pathinfo($file['name'], PATHINFO_EXTENSION)
+    );
+
+    if (!isset($allowedTypes[$extension])) {
+        return "Invalid file extension.";
+    }
+
+    $fileInfo = finfo_open(FILEINFO_MIME_TYPE);
+    $mimeType = finfo_file($fileInfo, $file['tmp_name']);
+    finfo_close($fileInfo);
+
+    if ($allowedTypes[$extension] !== $mimeType) {
+        return "Invalid file type.";
+    }
+
+    return "";
+}
+
+// Delete uploaded physical file safely
+function removeResourceFile($filePath, $uploadDir)
+{
+    $fileName = basename($filePath);
+
+    if ($fileName === '') {
+        return;
+    }
+
+    $fullPath = $uploadDir . $fileName;
+
+    if (is_file($fullPath)) {
+        unlink($fullPath);
+    }
+}
+
+// Handle Admin actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$isAdmin) {
@@ -31,81 +94,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (
         !isset($_POST['csrf_token']) ||
-        !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+        !hash_equals($csrfToken, $_POST['csrf_token'])
     ) {
         die("Invalid request.");
     }
 
-    $title = trim($_POST['title'] ?? '');
-    $category = trim($_POST['category'] ?? '');
-    $description = trim($_POST['description'] ?? '');
+    $action = $_POST['action'] ?? '';
 
-    if ($title === '' || $category === '') {
+    // CREATE RESOURCE
+    if ($action === 'create') {
 
-        $error = "Title and category are required.";
+        $title = trim($_POST['title'] ?? '');
+        $category = trim($_POST['category'] ?? '');
+        $description = trim($_POST['description'] ?? '');
 
-    } elseif (
-        !isset($_FILES['resource_file']) ||
-        $_FILES['resource_file']['error'] !== UPLOAD_ERR_OK
-    ) {
+        if ($title === '' || $category === '') {
 
-        $error = "Please select a valid file.";
+            $error = "Title and category are required.";
 
-    } elseif ($_FILES['resource_file']['size'] > 10 * 1024 * 1024) {
+        } elseif (!isset($_FILES['resource_file'])) {
 
-        $error = "File size must be below 10 MB.";
-
-    } else {
-
-        $originalName = $_FILES['resource_file']['name'];
-        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-
-        $allowedTypes = [
-            'pdf' => 'application/pdf',
-            'jpg' => 'image/jpeg',
-            'jpeg' => 'image/jpeg',
-            'png' => 'image/png',
-            'doc' => 'application/msword',
-            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        ];
-
-        $fileInfo = finfo_open(FILEINFO_MIME_TYPE);
-
-        $mimeType = finfo_file(
-            $fileInfo,
-            $_FILES['resource_file']['tmp_name']
-        );
-
-        finfo_close($fileInfo);
-
-        if (
-            !isset($allowedTypes[$extension]) ||
-            $allowedTypes[$extension] !== $mimeType
-        ) {
-
-            $error = "Only PDF, JPG, PNG, DOC and DOCX files are allowed.";
+            $error = "Please select a file.";
 
         } else {
 
-            // Correct upload directory
-            $uploadDir = dirname(__DIR__) . '/uploads/resources/';
+            $fileError = validateResourceFile(
+                $_FILES['resource_file'],
+                $allowedTypes
+            );
 
-            // Create directory if it does not exist
-            if (!is_dir($uploadDir)) {
-                if (!mkdir($uploadDir, 0755, true)) {
-                    $error = "Upload directory could not be created.";
-                }
-            }
+            if ($fileError !== '') {
 
-            // Check directory permission
-            if ($error === "" && !is_writable($uploadDir)) {
+                $error = $fileError;
+
+            } elseif (!is_writable($uploadDir)) {
+
                 $error = "Upload directory is not writable.";
-            }
 
-            if ($error === "") {
+            } else {
+
+                $extension = strtolower(
+                    pathinfo($_FILES['resource_file']['name'], PATHINFO_EXTENSION)
+                );
 
                 $newFileName = bin2hex(random_bytes(16)) . '.' . $extension;
-
                 $destination = $uploadDir . $newFileName;
 
                 if (move_uploaded_file(
@@ -131,15 +163,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $filePath
                         ]);
 
-                        header("Location: resources.php?uploaded=1");
+                        header("Location: resources.php?created=1");
                         exit;
 
                     } catch (PDOException $e) {
 
-                        if (file_exists($destination)) {
-                            unlink($destination);
-                        }
-
+                        removeResourceFile($filePath, $uploadDir);
                         $error = "Could not save resource.";
 
                     }
@@ -152,10 +181,182 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
+
+    // UPDATE RESOURCE
+    elseif ($action === 'update') {
+
+        $resource_id = (int) ($_POST['resource_id'] ?? 0);
+
+        $title = trim($_POST['title'] ?? '');
+        $category = trim($_POST['category'] ?? '');
+        $description = trim($_POST['description'] ?? '');
+
+        if ($resource_id <= 0 || $title === '' || $category === '') {
+
+            $error = "Please enter valid resource information.";
+
+        } else {
+
+            $stmt = $pdo->prepare(
+                "SELECT * FROM resources WHERE resource_id = ?"
+            );
+
+            $stmt->execute([$resource_id]);
+            $oldResource = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$oldResource) {
+
+                $error = "Resource not found.";
+
+            } else {
+
+                $oldFilePath = $oldResource['file_path'];
+                $newFilePath = $oldFilePath;
+                $newDestination = null;
+
+                // Replace file only if a new file is selected
+                if (
+                    isset($_FILES['resource_file']) &&
+                    $_FILES['resource_file']['error'] !== UPLOAD_ERR_NO_FILE
+                ) {
+
+                    $fileError = validateResourceFile(
+                        $_FILES['resource_file'],
+                        $allowedTypes
+                    );
+
+                    if ($fileError !== '') {
+
+                        $error = $fileError;
+
+                    } else {
+
+                        $extension = strtolower(
+                            pathinfo(
+                                $_FILES['resource_file']['name'],
+                                PATHINFO_EXTENSION
+                            )
+                        );
+
+                        $newFileName = bin2hex(random_bytes(16)) . '.' . $extension;
+
+                        $newDestination = $uploadDir . $newFileName;
+
+                        if (move_uploaded_file(
+                            $_FILES['resource_file']['tmp_name'],
+                            $newDestination
+                        )) {
+
+                            $newFilePath = 'uploads/resources/' . $newFileName;
+
+                        } else {
+
+                            $error = "New file upload failed.";
+
+                        }
+                    }
+                }
+
+                if ($error === '') {
+
+                    try {
+
+                        $stmt = $pdo->prepare(
+                            "UPDATE resources
+                             SET title = ?, category = ?,
+                                 description = ?, file_path = ?
+                             WHERE resource_id = ?"
+                        );
+
+                        $stmt->execute([
+                            $title,
+                            $category,
+                            $description,
+                            $newFilePath,
+                            $resource_id
+                        ]);
+
+                        // Remove old file after successful update
+                        if ($newDestination !== null) {
+                            removeResourceFile($oldFilePath, $uploadDir);
+                        }
+
+                        header("Location: resources.php?updated=1");
+                        exit;
+
+                    } catch (PDOException $e) {
+
+                        if ($newDestination !== null &&
+                            file_exists($newDestination)) {
+                            unlink($newDestination);
+                        }
+
+                        $error = "Could not update resource.";
+
+                    }
+                }
+            }
+        }
+    }
+
+    // DELETE RESOURCE
+    elseif ($action === 'delete') {
+
+        $resource_id = (int) ($_POST['resource_id'] ?? 0);
+
+        if ($resource_id <= 0) {
+
+            $error = "Invalid resource ID.";
+
+        } else {
+
+            try {
+
+                $stmt = $pdo->prepare(
+                    "SELECT file_path FROM resources
+                     WHERE resource_id = ?"
+                );
+
+                $stmt->execute([$resource_id]);
+                $resource = $stmt->fetch(PDO::FETCH_ASSOC);
+
+                if (!$resource) {
+
+                    $error = "Resource not found.";
+
+                } else {
+
+                    $stmt = $pdo->prepare(
+                        "DELETE FROM resources WHERE resource_id = ?"
+                    );
+
+                    $stmt->execute([$resource_id]);
+
+                    removeResourceFile(
+                        $resource['file_path'],
+                        $uploadDir
+                    );
+
+                    header("Location: resources.php?deleted=1");
+                    exit;
+                }
+
+            } catch (PDOException $e) {
+
+                $error = "Could not delete resource.";
+
+            }
+        }
+    }
 }
 
-if (isset($_GET['uploaded'])) {
+// Success messages
+if (isset($_GET['created'])) {
     $message = "Resource uploaded successfully!";
+} elseif (isset($_GET['updated'])) {
+    $message = "Resource updated successfully!";
+} elseif (isset($_GET['deleted'])) {
+    $message = "Resource deleted successfully!";
 }
 
 // Load resources
@@ -229,6 +430,7 @@ $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     <?php endif; ?>
 
+
     <!-- ADMIN UPLOAD FORM -->
 
     <?php if ($isAdmin): ?>
@@ -241,36 +443,29 @@ $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             <div class="card-body">
 
-                <form method="POST"
-                      enctype="multipart/form-data">
+                <form method="POST" enctype="multipart/form-data">
 
-                    <input type="hidden"
-                           name="csrf_token"
-                           value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
+                    <input type="hidden" name="csrf_token"
+                           value="<?= htmlspecialchars($csrfToken) ?>">
+
+                    <input type="hidden" name="action" value="create">
 
                     <div class="mb-3">
 
-                        <label class="form-label">
-                            Resource Title
-                        </label>
+                        <label class="form-label">Resource Title</label>
 
-                        <input type="text"
-                               name="title"
+                        <input type="text" name="title"
                                class="form-control"
-                               maxlength="150"
-                               required>
+                               maxlength="150" required>
 
                     </div>
 
                     <div class="mb-3">
 
-                        <label class="form-label">
-                            Category
-                        </label>
+                        <label class="form-label">Category</label>
 
                         <select name="category"
-                                class="form-select"
-                                required>
+                                class="form-select" required>
 
                             <option value="">Select Category</option>
                             <option value="Sign Language">Sign Language</option>
@@ -285,9 +480,7 @@ $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                     <div class="mb-3">
 
-                        <label class="form-label">
-                            Description
-                        </label>
+                        <label class="form-label">Description</label>
 
                         <textarea name="description"
                                   class="form-control"
@@ -298,12 +491,9 @@ $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                     <div class="mb-3">
 
-                        <label class="form-label">
-                            Upload File
-                        </label>
+                        <label class="form-label">Upload File</label>
 
-                        <input type="file"
-                               name="resource_file"
+                        <input type="file" name="resource_file"
                                class="form-control"
                                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
                                required>
@@ -314,8 +504,7 @@ $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                     </div>
 
-                    <button type="submit"
-                            class="btn btn-primary">
+                    <button type="submit" class="btn btn-primary">
                         Upload Resource
                     </button>
 
@@ -326,6 +515,7 @@ $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
         </div>
 
     <?php endif; ?>
+
 
     <!-- RESOURCE LIST -->
 
@@ -352,12 +542,16 @@ $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
                             </h5>
 
                             <p class="card-text">
-                                <?= nl2br(htmlspecialchars($resource['description'] ?? '')) ?>
+                                <?= nl2br(htmlspecialchars(
+                                    $resource['description'] ?? ''
+                                )) ?>
                             </p>
 
                             <small class="text-muted">
                                 Added by:
-                                <?= htmlspecialchars($resource['admin_name'] ?? 'Admin') ?>
+                                <?= htmlspecialchars(
+                                    $resource['admin_name'] ?? 'Admin'
+                                ) ?>
                             </small>
 
                             <br>
@@ -368,10 +562,11 @@ $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                             <?php
 
-                            $fileName = basename($resource['file_path'] ?? '');
+                            $fileName = basename(
+                                $resource['file_path'] ?? ''
+                            );
 
-                            $fileFullPath = dirname(__DIR__) .
-                                '/uploads/resources/' . $fileName;
+                            $fileFullPath = $uploadDir . $fileName;
 
                             ?>
 
@@ -385,12 +580,151 @@ $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                     <a href="../uploads/resources/<?= rawurlencode($fileName) ?>"
                                        class="btn btn-success btn-sm"
                                        download>
-
                                         Download Resource
-
                                     </a>
 
                                 </div>
+
+                            <?php endif; ?>
+
+
+                            <!-- ADMIN EDIT AND DELETE -->
+
+                            <?php if ($isAdmin): ?>
+
+                                <hr>
+
+                                <details>
+
+                                    <summary class="btn btn-outline-primary btn-sm">
+                                        Edit Resource
+                                    </summary>
+
+                                    <form method="POST"
+                                          enctype="multipart/form-data"
+                                          class="mt-3">
+
+                                        <input type="hidden"
+                                               name="csrf_token"
+                                               value="<?= htmlspecialchars($csrfToken) ?>">
+
+                                        <input type="hidden"
+                                               name="action"
+                                               value="update">
+
+                                        <input type="hidden"
+                                               name="resource_id"
+                                               value="<?= (int) $resource['resource_id'] ?>">
+
+                                        <div class="mb-2">
+
+                                            <label class="form-label">
+                                                Title
+                                            </label>
+
+                                            <input type="text"
+                                                   name="title"
+                                                   class="form-control"
+                                                   value="<?= htmlspecialchars($resource['title']) ?>"
+                                                   maxlength="150"
+                                                   required>
+
+                                        </div>
+
+                                        <div class="mb-2">
+
+                                            <label class="form-label">
+                                                Category
+                                            </label>
+
+                                            <select name="category"
+                                                    class="form-select"
+                                                    required>
+
+                                                <?php
+                                                $categories = [
+                                                    'Sign Language',
+                                                    'Education',
+                                                    'Communication',
+                                                    'Health',
+                                                    'Guides'
+                                                ];
+                                                ?>
+
+                                                <?php foreach ($categories as $cat): ?>
+
+                                                    <option value="<?= htmlspecialchars($cat) ?>"
+                                                        <?= $resource['category'] === $cat ? 'selected' : '' ?>>
+                                                        <?= htmlspecialchars($cat) ?>
+                                                    </option>
+
+                                                <?php endforeach; ?>
+
+                                            </select>
+
+                                        </div>
+
+                                        <div class="mb-2">
+
+                                            <label class="form-label">
+                                                Description
+                                            </label>
+
+                                            <textarea name="description"
+                                                      class="form-control"
+                                                      rows="3"
+                                                      maxlength="2000"><?= htmlspecialchars($resource['description'] ?? '') ?></textarea>
+
+                                        </div>
+
+                                        <div class="mb-3">
+
+                                            <label class="form-label">
+                                                Replace File (Optional)
+                                            </label>
+
+                                            <input type="file"
+                                                   name="resource_file"
+                                                   class="form-control"
+                                                   accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+
+                                            <small class="text-muted">
+                                                Leave empty to keep the existing file.
+                                            </small>
+
+                                        </div>
+
+                                        <button type="submit"
+                                                class="btn btn-primary btn-sm">
+                                            Update Resource
+                                        </button>
+
+                                    </form>
+
+                                </details>
+
+                                <form method="POST"
+                                      class="mt-3"
+                                      onsubmit="return confirm('Are you sure you want to delete this resource?');">
+
+                                    <input type="hidden"
+                                           name="csrf_token"
+                                           value="<?= htmlspecialchars($csrfToken) ?>">
+
+                                    <input type="hidden"
+                                           name="action"
+                                           value="delete">
+
+                                    <input type="hidden"
+                                           name="resource_id"
+                                           value="<?= (int) $resource['resource_id'] ?>">
+
+                                    <button type="submit"
+                                            class="btn btn-danger btn-sm">
+                                        Delete Resource
+                                    </button>
+
+                                </form>
 
                             <?php endif; ?>
 

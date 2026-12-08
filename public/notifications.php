@@ -9,38 +9,81 @@ if (!isset($_SESSION['user_id'])) {
 
 require_once __DIR__ . '/../config/database.php';
 
-$user_id = $_SESSION['user_id'];
+$user_id = (int) $_SESSION['user_id'];
 
-// Mark notification as read
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['notification_id'])) {
+$message = "";
+$messageType = "";
 
-    $notification_id = (int) $_POST['notification_id'];
+// Handle Mark as Read
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-    $sql = "UPDATE notifications
-            SET is_read = 1
-            WHERE notification_id = :notification_id
-            AND user_id = :user_id";
+    $action = $_POST['action'] ?? '';
 
-    $stmt = $pdo->prepare($sql);
+    $notification_id = filter_input(
+        INPUT_POST,
+        'notification_id',
+        FILTER_VALIDATE_INT
+    );
 
-    $stmt->execute([
-        ':notification_id' => $notification_id,
-        ':user_id' => $user_id
-    ]);
+    if ($notification_id) {
 
-    header("Location: notifications.php");
-    exit;
+        if ($action === 'read') {
+
+            $stmt = $pdo->prepare(
+                "UPDATE notifications
+                 SET is_read = 1
+                 WHERE notification_id = ?
+                 AND user_id = ?"
+            );
+
+            $stmt->execute([$notification_id, $user_id]);
+
+            header("Location: notifications.php?read=1");
+            exit;
+
+        } elseif ($action === 'delete') {
+
+            $stmt = $pdo->prepare(
+                "DELETE FROM notifications
+                 WHERE notification_id = ?
+                 AND user_id = ?"
+            );
+
+            $stmt->execute([$notification_id, $user_id]);
+
+            header("Location: notifications.php?deleted=1");
+            exit;
+        }
+    }
 }
 
-// Get user notifications
-$sql = "SELECT * FROM notifications
-        WHERE user_id = :user_id
-        ORDER BY created_at DESC";
+// Success messages
+if (isset($_GET['read'])) {
+    $message = "Notification marked as read!";
+    $messageType = "success";
+} elseif (isset($_GET['deleted'])) {
+    $message = "Notification deleted successfully!";
+    $messageType = "success";
+}
 
-$stmt = $pdo->prepare($sql);
-$stmt->execute([':user_id' => $user_id]);
+// Get notifications
+$stmt = $pdo->prepare(
+    "SELECT * FROM notifications
+     WHERE user_id = ?
+     ORDER BY created_at DESC"
+);
+
+$stmt->execute([$user_id]);
 
 $notifications = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$unreadCount = 0;
+
+foreach ($notifications as $notification) {
+    if (!$notification['is_read']) {
+        $unreadCount++;
+    }
+}
 
 ?>
 
@@ -48,22 +91,52 @@ $notifications = $stmt->fetchAll(PDO::FETCH_ASSOC);
 <html lang="en">
 
 <head>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Notifications - HearEase</title>
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+          rel="stylesheet">
+
 </head>
 
 <body class="bg-light">
 
 <div class="container py-5">
 
+    <!-- Header -->
+
     <div class="d-flex justify-content-between align-items-center mb-4">
+
         <h2>My Notifications</h2>
-        <a href="dashboard.php" class="btn btn-secondary">Dashboard</a>
+
+        <a href="dashboard.php" class="btn btn-secondary">
+            Dashboard
+        </a>
+
     </div>
+
+    <!-- Messages -->
+
+    <?php if ($message): ?>
+
+        <div class="alert alert-<?php echo $messageType; ?>">
+            <?php echo htmlspecialchars($message); ?>
+        </div>
+
+    <?php endif; ?>
+
+    <!-- Unread Count -->
+
+    <div class="alert alert-info">
+        You have <?php echo $unreadCount; ?> unread notification(s).
+    </div>
+
+    <!-- Notification History -->
+
+    <h4 class="mb-3">Notification History</h4>
 
     <?php if (empty($notifications)): ?>
 
@@ -79,53 +152,93 @@ $notifications = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                 <div class="card-body">
 
-                    <div class="d-flex justify-content-between">
+                    <div class="d-flex justify-content-between align-items-center">
 
                         <h5>
-                            <?= htmlspecialchars($notification['title']) ?>
+                            <?php echo htmlspecialchars($notification['title']); ?>
                         </h5>
 
                         <?php if ($notification['is_read']): ?>
 
-                            <span class="badge bg-success">Read</span>
+                            <span class="badge bg-success">
+                                Read
+                            </span>
 
                         <?php else: ?>
 
-                            <span class="badge bg-warning text-dark">Unread</span>
+                            <span class="badge bg-warning text-dark">
+                                Unread
+                            </span>
 
                         <?php endif; ?>
 
                     </div>
 
                     <p class="mt-2">
-                        <?= nl2br(htmlspecialchars($notification['body'])) ?>
+                        <?php echo nl2br(htmlspecialchars($notification['body'])); ?>
                     </p>
 
                     <small class="text-muted">
-                        Type: <?= htmlspecialchars($notification['type'] ?? 'general') ?>
+                        Type:
+                        <?php echo htmlspecialchars($notification['type'] ?? 'general'); ?>
                     </small>
 
                     <br>
 
                     <small class="text-muted">
-                        <?= htmlspecialchars($notification['created_at']) ?>
+                        <?php echo htmlspecialchars($notification['created_at']); ?>
                     </small>
 
-                    <?php if (!$notification['is_read']): ?>
+                    <!-- Action Buttons -->
 
-                        <form method="POST" class="mt-3">
+                    <div class="mt-3 d-flex gap-2 flex-wrap">
+
+                        <?php if (!$notification['is_read']): ?>
+
+                            <form method="POST">
+
+                                <input type="hidden"
+                                       name="action"
+                                       value="read">
+
+                                <input type="hidden"
+                                       name="notification_id"
+                                       value="<?php echo (int) $notification['notification_id']; ?>">
+
+                                <button type="submit"
+                                        class="btn btn-primary btn-sm">
+
+                                    Mark as Read
+
+                                </button>
+
+                            </form>
+
+                        <?php endif; ?>
+
+                        <!-- Delete -->
+
+                        <form method="POST"
+                              onsubmit="return confirm('Are you sure you want to delete this notification?');">
+
+                            <input type="hidden"
+                                   name="action"
+                                   value="delete">
 
                             <input type="hidden"
                                    name="notification_id"
-                                   value="<?= (int) $notification['notification_id'] ?>">
+                                   value="<?php echo (int) $notification['notification_id']; ?>">
 
-                            <button type="submit" class="btn btn-primary btn-sm">
-                                Mark as Read
+                            <button type="submit"
+                                    class="btn btn-danger btn-sm">
+
+                                Delete
+
                             </button>
 
                         </form>
 
-                    <?php endif; ?>
+                    </div>
 
                 </div>
 

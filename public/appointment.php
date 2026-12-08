@@ -9,10 +9,10 @@ if (!isset($_SESSION['user_id'])) {
 
 require_once __DIR__ . '/../config/database.php';
 
-$user_id = $_SESSION['user_id'];
+$user_id = (int) $_SESSION['user_id'];
 $role = $_SESSION['role'] ?? '';
 
-if (!in_array($role, ['user', 'family'])) {
+if (!in_array($role, ['user', 'family'], true)) {
     header("Location: dashboard.php");
     exit;
 }
@@ -21,95 +21,227 @@ $message = "";
 $messageType = "";
 
 if (isset($_GET['booked'])) {
-    $message = "Appointment request submitted successfully!";
+    $message = "Appointment booked successfully!";
+    $messageType = "success";
+} elseif (isset($_GET['updated'])) {
+    $message = "Appointment updated successfully!";
+    $messageType = "success";
+} elseif (isset($_GET['deleted'])) {
+    $message = "Appointment deleted successfully!";
     $messageType = "success";
 }
 
-// Get available staff members
+// Get available staff
 $staffStmt = $pdo->prepare(
-    "SELECT user_id, name FROM users WHERE role = 'staff' ORDER BY name"
+    "SELECT user_id, name FROM users
+     WHERE role = 'staff' ORDER BY name"
 );
 $staffStmt->execute();
 $staffList = $staffStmt->fetchAll();
 
-// Handle appointment booking
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+// Load appointment for editing
+$editAppointment = null;
 
-    $staff_id = filter_input(INPUT_POST, 'staff_id', FILTER_VALIDATE_INT);
-    $subject = trim($_POST['subject'] ?? '');
-    $appointment_input = $_POST['appointment_at'] ?? '';
-    $notes = trim($_POST['notes'] ?? '');
+if (isset($_GET['edit'])) {
 
-    if (!$staff_id || $subject === '' || $appointment_input === '') {
+    $edit_id = filter_input(INPUT_GET, 'edit', FILTER_VALIDATE_INT);
 
-        $message = "Please fill in all required fields.";
-        $messageType = "danger";
+    if ($edit_id) {
 
-    } elseif (strlen($subject) > 150) {
-
-        $message = "Subject must not exceed 150 characters.";
-        $messageType = "danger";
-
-    } else {
-
-        $appointmentDate = DateTime::createFromFormat(
-            'Y-m-d\TH:i',
-            $appointment_input
+        $editStmt = $pdo->prepare(
+            "SELECT * FROM appointments
+             WHERE appointment_id = ?
+             AND user_id = ?
+             AND status = 'pending'"
         );
 
-        $dateErrors = DateTime::getLastErrors();
+        $editStmt->execute([$edit_id, $user_id]);
+        $editAppointment = $editStmt->fetch();
 
-        if (
-            !$appointmentDate ||
-            ($dateErrors !== false &&
-            ($dateErrors['warning_count'] > 0 ||
-             $dateErrors['error_count'] > 0)) ||
-            $appointmentDate->format('Y-m-d\TH:i') !== $appointment_input
-        ) {
+        if (!$editAppointment) {
+            $message = "Appointment cannot be edited.";
+            $messageType = "danger";
+        }
 
-            $message = "Please enter a valid appointment date and time.";
+    }
+}
+
+// Handle CRUD operations
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    $action = $_POST['action'] ?? '';
+
+    $appointment_id = filter_input(
+        INPUT_POST,
+        'appointment_id',
+        FILTER_VALIDATE_INT
+    );
+
+    // DELETE APPOINTMENT
+    if ($action === 'delete') {
+
+        if (!$appointment_id) {
+            $message = "Invalid appointment.";
+            $messageType = "danger";
+        } else {
+
+            $deleteStmt = $pdo->prepare(
+                "DELETE FROM appointments
+                 WHERE appointment_id = ?
+                 AND user_id = ?
+                 AND status = 'pending'"
+            );
+
+            $deleteStmt->execute([$appointment_id, $user_id]);
+
+            if ($deleteStmt->rowCount() > 0) {
+                header("Location: appointment.php?deleted=1");
+                exit;
+            } else {
+                $message = "Appointment cannot be deleted.";
+                $messageType = "danger";
+            }
+        }
+
+    }
+
+    // CREATE OR UPDATE APPOINTMENT
+    elseif (in_array($action, ['create', 'update'], true)) {
+
+        $staff_id = filter_input(
+            INPUT_POST,
+            'staff_id',
+            FILTER_VALIDATE_INT
+        );
+
+        $subject = trim($_POST['subject'] ?? '');
+        $appointment_input = $_POST['appointment_at'] ?? '';
+        $notes = trim($_POST['notes'] ?? '');
+
+        if (!$staff_id || $subject === '' || $appointment_input === '') {
+
+            $message = "Please fill in all required fields.";
             $messageType = "danger";
 
-        } elseif ($appointmentDate <= new DateTime()) {
+        } elseif (strlen($subject) > 150) {
 
-            $message = "Appointment date and time must be in the future.";
+            $message = "Subject must not exceed 150 characters.";
             $messageType = "danger";
 
         } else {
 
-            // Verify selected staff member
-            $checkStaff = $pdo->prepare(
-                "SELECT user_id FROM users
-                 WHERE user_id = ? AND role = 'staff'"
+            $appointmentDate = DateTime::createFromFormat(
+                'Y-m-d\TH:i',
+                $appointment_input
             );
 
-            $checkStaff->execute([$staff_id]);
+            $dateErrors = DateTime::getLastErrors();
 
-            if (!$checkStaff->fetch()) {
+            if (
+                !$appointmentDate ||
+                ($dateErrors !== false &&
+                ($dateErrors['warning_count'] > 0 ||
+                 $dateErrors['error_count'] > 0)) ||
+                $appointmentDate->format('Y-m-d\TH:i') !== $appointment_input
+            ) {
 
-                $message = "Please select a valid staff member.";
+                $message = "Please enter a valid date and time.";
+                $messageType = "danger";
+
+            } elseif ($appointmentDate <= new DateTime()) {
+
+                $message = "Appointment must be in the future.";
                 $messageType = "danger";
 
             } else {
 
-                $appointment_at = $appointmentDate->format('Y-m-d H:i:s');
-
-                $insert = $pdo->prepare(
-                    "INSERT INTO appointments
-                    (user_id, staff_id, subject, appointment_at, notes)
-                    VALUES (?, ?, ?, ?, ?)"
+                // Verify staff
+                $checkStaff = $pdo->prepare(
+                    "SELECT user_id FROM users
+                     WHERE user_id = ? AND role = 'staff'"
                 );
 
-                $insert->execute([
-                    $user_id,
-                    $staff_id,
-                    $subject,
-                    $appointment_at,
-                    $notes
-                ]);
+                $checkStaff->execute([$staff_id]);
 
-                header("Location: appointment.php?booked=1");
-                exit;
+                if (!$checkStaff->fetch()) {
+
+                    $message = "Invalid staff member.";
+                    $messageType = "danger";
+
+                } else {
+
+                    $appointment_at = $appointmentDate->format(
+                        'Y-m-d H:i:s'
+                    );
+
+                    if ($action === 'create') {
+
+                        // CREATE
+                        $insert = $pdo->prepare(
+                            "INSERT INTO appointments
+                            (user_id, staff_id, subject,
+                             appointment_at, notes)
+                            VALUES (?, ?, ?, ?, ?)"
+                        );
+
+                        $insert->execute([
+                            $user_id,
+                            $staff_id,
+                            $subject,
+                            $appointment_at,
+                            $notes
+                        ]);
+
+                        header("Location: appointment.php?booked=1");
+                        exit;
+
+                    } elseif ($action === 'update' && $appointment_id) {
+
+                        // UPDATE
+                        $update = $pdo->prepare(
+                            "UPDATE appointments
+                             SET staff_id = ?,
+                                 subject = ?,
+                                 appointment_at = ?,
+                                 notes = ?
+                             WHERE appointment_id = ?
+                             AND user_id = ?
+                             AND status = 'pending'"
+                        );
+
+                        $update->execute([
+                            $staff_id,
+                            $subject,
+                            $appointment_at,
+                            $notes,
+                            $appointment_id,
+                            $user_id
+                        ]);
+
+                        if ($update->rowCount() > 0) {
+                            header("Location: appointment.php?updated=1");
+                            exit;
+                        }
+
+                        // Check if record still exists and belongs to user
+                        $verify = $pdo->prepare(
+                            "SELECT appointment_id FROM appointments
+                             WHERE appointment_id = ?
+                             AND user_id = ?
+                             AND status = 'pending'"
+                        );
+
+                        $verify->execute([$appointment_id, $user_id]);
+
+                        if ($verify->fetch()) {
+                            header("Location: appointment.php?updated=1");
+                            exit;
+                        }
+
+                        $message = "Appointment cannot be updated.";
+                        $messageType = "danger";
+                    }
+                }
             }
         }
     }
@@ -147,6 +279,7 @@ $appointments = $historyStmt->fetchAll();
 <body class="bg-light">
 
 <nav class="navbar navbar-dark bg-primary">
+
     <div class="container">
 
         <a class="navbar-brand fw-bold" href="dashboard.php">
@@ -158,15 +291,22 @@ $appointments = $historyStmt->fetchAll();
         </a>
 
     </div>
+
 </nav>
 
 <div class="container mt-5 mb-5">
+
+    <!-- Appointment Form -->
 
     <div class="card shadow p-4 mx-auto mb-5"
          style="max-width: 650px;">
 
         <h2 class="text-center mb-2">
-            Book an Appointment
+
+            <?php echo $editAppointment
+                ? 'Update Appointment'
+                : 'Book an Appointment'; ?>
+
         </h2>
 
         <p class="text-center text-muted mb-4">
@@ -185,6 +325,18 @@ $appointments = $historyStmt->fetchAll();
 
             <form method="POST">
 
+                <input type="hidden"
+                       name="action"
+                       value="<?php echo $editAppointment ? 'update' : 'create'; ?>">
+
+                <?php if ($editAppointment): ?>
+
+                    <input type="hidden"
+                           name="appointment_id"
+                           value="<?php echo $editAppointment['appointment_id']; ?>">
+
+                <?php endif; ?>
+
                 <div class="mb-3">
 
                     <label class="form-label">
@@ -197,8 +349,15 @@ $appointments = $historyStmt->fetchAll();
 
                         <?php foreach ($staffList as $staff): ?>
 
-                            <option value="<?php echo $staff['user_id']; ?>">
+                            <option
+                                value="<?php echo $staff['user_id']; ?>"
+                                <?php echo (
+                                    $editAppointment &&
+                                    $editAppointment['staff_id'] == $staff['user_id']
+                                ) ? 'selected' : ''; ?>>
+
                                 <?php echo htmlspecialchars($staff['name']); ?>
+
                             </option>
 
                         <?php endforeach; ?>
@@ -218,6 +377,7 @@ $appointments = $historyStmt->fetchAll();
                            class="form-control"
                            maxlength="150"
                            placeholder="Enter appointment subject"
+                           value="<?php echo htmlspecialchars($editAppointment['subject'] ?? ''); ?>"
                            required>
 
                 </div>
@@ -231,6 +391,11 @@ $appointments = $historyStmt->fetchAll();
                     <input type="datetime-local"
                            name="appointment_at"
                            class="form-control"
+                           value="<?php
+                           echo $editAppointment
+                               ? date('Y-m-d\TH:i', strtotime($editAppointment['appointment_at']))
+                               : '';
+                           ?>"
                            required>
 
                 </div>
@@ -244,13 +409,28 @@ $appointments = $historyStmt->fetchAll();
                     <textarea name="notes"
                               class="form-control"
                               rows="4"
-                              placeholder="Write additional information (optional)"></textarea>
+                              placeholder="Additional information"><?php echo htmlspecialchars($editAppointment['notes'] ?? ''); ?></textarea>
 
                 </div>
 
                 <button type="submit" class="btn btn-primary w-100">
-                    Book Appointment
+
+                    <?php echo $editAppointment
+                        ? 'Update Appointment'
+                        : 'Book Appointment'; ?>
+
                 </button>
+
+                <?php if ($editAppointment): ?>
+
+                    <a href="appointment.php"
+                       class="btn btn-secondary w-100 mt-2">
+
+                        Cancel Edit
+
+                    </a>
+
+                <?php endif; ?>
 
             </form>
 
@@ -264,6 +444,9 @@ $appointments = $historyStmt->fetchAll();
 
     </div>
 
+
+    <!-- Appointment History -->
+
     <h3 class="mb-4">My Appointment History</h3>
 
     <?php if (count($appointments) > 0): ?>
@@ -275,10 +458,13 @@ $appointments = $historyStmt->fetchAll();
                 <thead class="table-primary">
 
                     <tr>
+
                         <th>Subject</th>
                         <th>Staff</th>
                         <th>Date & Time</th>
                         <th>Status</th>
+                        <th>Actions</th>
+
                     </tr>
 
                 </thead>
@@ -307,6 +493,7 @@ $appointments = $historyStmt->fetchAll();
                             <td>
 
                                 <?php
+
                                 $status = $appointment['status'];
 
                                 $badgeClass = 'secondary';
@@ -320,11 +507,60 @@ $appointments = $historyStmt->fetchAll();
                                 } elseif ($status === 'cancelled') {
                                     $badgeClass = 'danger';
                                 }
+
                                 ?>
 
                                 <span class="badge text-bg-<?php echo $badgeClass; ?>">
+
                                     <?php echo htmlspecialchars(ucfirst($status)); ?>
+
                                 </span>
+
+                            </td>
+
+                            <td>
+
+                                <?php if ($status === 'pending'): ?>
+
+                                    <!-- UPDATE BUTTON -->
+
+                                    <a href="appointment.php?edit=<?php echo $appointment['appointment_id']; ?>"
+                                       class="btn btn-sm btn-warning mb-1">
+
+                                        Edit
+
+                                    </a>
+
+                                    <!-- DELETE BUTTON -->
+
+                                    <form method="POST"
+                                          class="d-inline"
+                                          onsubmit="return confirm('Are you sure you want to delete this appointment?');">
+
+                                        <input type="hidden"
+                                               name="action"
+                                               value="delete">
+
+                                        <input type="hidden"
+                                               name="appointment_id"
+                                               value="<?php echo $appointment['appointment_id']; ?>">
+
+                                        <button type="submit"
+                                                class="btn btn-sm btn-danger mb-1">
+
+                                            Delete
+
+                                        </button>
+
+                                    </form>
+
+                                <?php else: ?>
+
+                                    <span class="text-muted">
+                                        No actions available
+                                    </span>
+
+                                <?php endif; ?>
 
                             </td>
 

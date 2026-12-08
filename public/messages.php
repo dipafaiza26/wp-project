@@ -9,7 +9,7 @@ if (!isset($_SESSION['user_id'])) {
 
 require_once __DIR__ . '/../config/database.php';
 
-$user_id = (int) $_SESSION['user_id'];
+$user_id = (int)$_SESSION['user_id'];
 $role = strtolower(trim($_SESSION['role'] ?? ''));
 
 $permissions = [
@@ -31,7 +31,9 @@ if (empty($_SESSION['csrf_token'])) {
 
 $error = "";
 
-// Send message
+$selected_id = (int)($_GET['with'] ?? $_POST['receiver_id'] ?? 0);
+
+// Handle POST requests
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (
@@ -41,70 +43,140 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         die("Invalid request.");
     }
 
-    $receiver_id = (int) ($_POST['receiver_id'] ?? 0);
-    $message = trim($_POST['message_text'] ?? '');
+    $action = $_POST['action'] ?? '';
 
-    if ($receiver_id <= 0 || $message === '') {
+    // Send message
+    if ($action === 'send') {
 
-        $error = "Please enter a message.";
+        $receiver_id = (int)($_POST['receiver_id'] ?? 0);
+        $message = trim($_POST['message_text'] ?? '');
 
-    } elseif (strlen($message) > 10000) {
+        if ($receiver_id <= 0 || $message === '') {
 
-        $error = "Message is too long.";
+            $error = "Please enter a message.";
 
-    } else {
+        } elseif (strlen($message) > 10000) {
 
-        $stmt = $pdo->prepare(
-            "SELECT user_id, role
-             FROM users
-             WHERE user_id = ?"
-        );
-
-        $stmt->execute([$receiver_id]);
-        $receiver = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$receiver || !in_array($receiver['role'], $allowedRoles, true)) {
-
-            $error = "You are not allowed to message this account.";
+            $error = "Message is too long.";
 
         } else {
 
             $stmt = $pdo->prepare(
-                "INSERT INTO messages
-                 (sender_id, receiver_id, message_text)
-                 VALUES (?, ?, ?)"
+                "SELECT user_id, role FROM users WHERE user_id = ?"
+            );
+
+            $stmt->execute([$receiver_id]);
+            $receiver = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$receiver || !in_array($receiver['role'], $allowedRoles, true)) {
+
+                $error = "You are not allowed to message this account.";
+
+            } else {
+
+                $stmt = $pdo->prepare(
+                    "INSERT INTO messages
+                    (sender_id, receiver_id, message_text)
+                    VALUES (?, ?, ?)"
+                );
+
+                $stmt->execute([
+                    $user_id,
+                    $receiver_id,
+                    $message
+                ]);
+
+                $sender_name = $_SESSION['name'] ?? 'Someone';
+
+                $notification_stmt = $pdo->prepare(
+                    "INSERT INTO notifications
+                    (user_id, title, body, type)
+                    VALUES (?, ?, ?, ?)"
+                );
+
+                $notification_stmt->execute([
+                    $receiver_id,
+                    "New Message from " . $sender_name,
+                    "You have received a new message.",
+                    'general'
+                ]);
+
+                header("Location: messages.php?with=" . $receiver_id);
+                exit;
+            }
+        }
+    }
+
+    // Edit message
+    elseif ($action === 'edit') {
+
+        $message_id = (int)($_POST['message_id'] ?? 0);
+        $new_message = trim($_POST['message_text'] ?? '');
+
+        if ($new_message === '' || strlen($new_message) > 10000) {
+
+            $error = "Please enter a valid message.";
+
+        } else {
+
+            $stmt = $pdo->prepare(
+                "UPDATE messages
+                 SET message_text = ?
+                 WHERE message_id = ?
+                 AND sender_id = ?
+                 AND receiver_id = ?"
             );
 
             $stmt->execute([
-    $user_id,
-    $receiver_id,
-    $message
-]);
+                $new_message,
+                $message_id,
+                $user_id,
+                $selected_id
+            ]);
 
-// Create notification for receiver
-$sender_name = $_SESSION['name'] ?? 'Someone';
+            if ($stmt->rowCount() > 0) {
+                header("Location: messages.php?with=" . $selected_id . "&updated=1");
+                exit;
+            }
 
-$notification_title = "New Message from " . $sender_name;
-
-$notification_body = "You have received a new message.";
-
-$notification_stmt = $pdo->prepare(
-    "INSERT INTO notifications
-     (user_id, title, body, type)
-     VALUES (?, ?, ?, ?)"
-);
-
-$notification_stmt->execute([
-    $receiver_id,
-    $notification_title,
-    $notification_body,
-    'general'
-]);
-
-header("Location: messages.php?with=" . $receiver_id);
-exit;
+            $error = "Message could not be updated.";
         }
     }
+
+    // Delete message
+    elseif ($action === 'delete') {
+
+        $message_id = (int)($_POST['message_id'] ?? 0);
+
+        $stmt = $pdo->prepare(
+            "DELETE FROM messages
+             WHERE message_id = ?
+             AND sender_id = ?
+             AND receiver_id = ?"
+        );
+
+        $stmt->execute([
+            $message_id,
+            $user_id,
+            $selected_id
+        ]);
+
+        if ($stmt->rowCount() > 0) {
+            header("Location: messages.php?with=" . $selected_id . "&deleted=1");
+            exit;
+        }
+
+        $error = "Message could not be deleted.";
+    }
+}
+
+// Success messages
+if (isset($_GET['updated'])) {
+    $error = "Message updated successfully!";
+}
+
+if (isset($_GET['deleted'])) {
+    $error = "Message deleted successfully!";
 }
 
 // Load contacts
@@ -126,54 +198,74 @@ $stmt->execute($params);
 $contacts = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Selected conversation
-$selected_id = (int) ($_GET['with'] ?? 0);
 $selectedContact = null;
 $conversation = [];
 
-if ($selected_id > 0) {
+foreach ($contacts as $contact) {
 
-    foreach ($contacts as $contact) {
-
-        if ((int)$contact['user_id'] === $selected_id) {
-            $selectedContact = $contact;
-            break;
-        }
-
+    if ((int)$contact['user_id'] === $selected_id) {
+        $selectedContact = $contact;
+        break;
     }
+}
 
-    if ($selectedContact) {
+if ($selectedContact) {
 
-        // Mark received messages as read
-        $stmt = $pdo->prepare(
-            "UPDATE messages
-             SET is_read = 1
-             WHERE sender_id = ?
-             AND receiver_id = ?
-        ");
+    // Mark received messages as read
+    $stmt = $pdo->prepare(
+        "UPDATE messages
+         SET is_read = 1
+         WHERE sender_id = ?
+         AND receiver_id = ?"
+    );
 
-        $stmt->execute([$selected_id, $user_id]);
+    $stmt->execute([$selected_id, $user_id]);
 
-        // Load conversation
-        $stmt = $pdo->prepare(
-            "SELECT m.*, u.name AS sender_name
-             FROM messages m
-             JOIN users u ON m.sender_id = u.user_id
-             WHERE
-             (m.sender_id = ? AND m.receiver_id = ?)
-             OR
-             (m.sender_id = ? AND m.receiver_id = ?)
-             ORDER BY m.created_at ASC, m.message_id ASC"
-        );
+    // Load conversation
+    $stmt = $pdo->prepare(
+        "SELECT m.*, u.name AS sender_name
+         FROM messages m
+         JOIN users u ON m.sender_id = u.user_id
+         WHERE
+         (m.sender_id = ? AND m.receiver_id = ?)
+         OR
+         (m.sender_id = ? AND m.receiver_id = ?)
+         ORDER BY m.created_at ASC, m.message_id ASC"
+    );
 
-        $stmt->execute([
-            $user_id,
-            $selected_id,
-            $selected_id,
-            $user_id
-        ]);
+    $stmt->execute([
+        $user_id,
+        $selected_id,
+        $selected_id,
+        $user_id
+    ]);
 
-        $conversation = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $conversation = $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
 
+// Load message for editing
+$edit_id = (int)($_GET['edit'] ?? 0);
+$editMessage = null;
+
+if ($edit_id > 0 && $selectedContact) {
+
+    $stmt = $pdo->prepare(
+        "SELECT * FROM messages
+         WHERE message_id = ?
+         AND sender_id = ?
+         AND receiver_id = ?"
+    );
+
+    $stmt->execute([
+        $edit_id,
+        $user_id,
+        $selected_id
+    ]);
+
+    $editMessage = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$editMessage) {
+        $error = "You cannot edit this message.";
     }
 }
 
@@ -184,44 +276,42 @@ if ($selected_id > 0) {
 
 <head>
 
-    <meta charset="UTF-8">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+<title>Messages - HearEase</title>
 
-    <title>Messages - HearEase</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+rel="stylesheet">
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-          rel="stylesheet">
+<style>
 
-    <style>
+.message-box {
+    height: 400px;
+    overflow-y: auto;
+    background: #f8f9fa;
+    padding: 15px;
+}
 
-        .message-box {
-            height: 400px;
-            overflow-y: auto;
-            background: #f8f9fa;
-            padding: 15px;
-        }
+.sent {
+    background: #cfe2ff;
+    padding: 10px;
+    border-radius: 10px;
+    max-width: 85%;
+    margin-left: auto;
+    margin-bottom: 12px;
+}
 
-        .sent {
-            background: #cfe2ff;
-            padding: 10px;
-            border-radius: 10px;
-            max-width: 75%;
-            margin-left: auto;
-            margin-bottom: 12px;
-        }
+.received {
+    background: #e2e3e5;
+    padding: 10px;
+    border-radius: 10px;
+    max-width: 85%;
+    margin-right: auto;
+    margin-bottom: 12px;
+}
 
-        .received {
-            background: #e2e3e5;
-            padding: 10px;
-            border-radius: 10px;
-            max-width: 75%;
-            margin-right: auto;
-            margin-bottom: 12px;
-        }
-
-    </style>
+</style>
 
 </head>
 
@@ -229,203 +319,262 @@ if ($selected_id > 0) {
 
 <nav class="navbar navbar-dark bg-primary">
 
-    <div class="container">
+<div class="container">
 
-        <a href="dashboard.php"
-           class="navbar-brand fw-bold">
-            HearEase
-        </a>
+<a href="dashboard.php" class="navbar-brand fw-bold">
+HearEase
+</a>
 
-        <a href="dashboard.php"
-           class="btn btn-light btn-sm">
-            Dashboard
-        </a>
+<a href="dashboard.php" class="btn btn-light btn-sm">
+Dashboard
+</a>
 
-    </div>
+</div>
 
 </nav>
 
 <div class="container mt-4 mb-5">
 
-    <h2>Messages</h2>
+<h2>Messages</h2>
 
-    <p class="text-muted">
-        Communicate with other members of HearEase.
-    </p>
+<p class="text-muted">
+Communicate with other members of HearEase.
+</p>
 
-    <?php if ($error): ?>
+<?php if ($error): ?>
 
-        <div class="alert alert-danger">
-            <?php echo htmlspecialchars($error); ?>
-        </div>
+<div class="alert alert-info">
+<?php echo htmlspecialchars($error); ?>
+</div>
 
-    <?php endif; ?>
+<?php endif; ?>
 
-    <div class="row g-3">
+<div class="row g-3">
 
-        <!-- CONTACT LIST -->
+<div class="col-md-4">
 
-        <div class="col-md-4">
+<div class="card shadow-sm">
 
-            <div class="card shadow-sm">
+<div class="card-header bg-primary text-white">
+Contacts
+</div>
 
-                <div class="card-header bg-primary text-white">
-                    Contacts
-                </div>
+<div class="list-group list-group-flush">
 
-                <div class="list-group list-group-flush">
+<?php if (count($contacts) > 0): ?>
 
-                    <?php if (count($contacts) > 0): ?>
+<?php foreach ($contacts as $contact): ?>
 
-                        <?php foreach ($contacts as $contact): ?>
+<a href="messages.php?with=<?php echo (int)$contact['user_id']; ?>"
+class="list-group-item list-group-item-action
+<?php echo $selected_id === (int)$contact['user_id'] ? 'active' : ''; ?>">
 
-                            <a href="messages.php?with=<?php echo (int)$contact['user_id']; ?>"
-                               class="list-group-item list-group-item-action
-                               <?php echo $selected_id === (int)$contact['user_id'] ? 'active' : ''; ?>">
+<strong>
+<?php echo htmlspecialchars($contact['name']); ?>
+</strong>
 
-                                <strong>
-                                    <?php echo htmlspecialchars($contact['name']); ?>
-                                </strong>
+<br>
 
-                                <br>
+<small>
+<?php echo htmlspecialchars(ucfirst($contact['role'])); ?>
+</small>
 
-                                <small>
-                                    <?php echo htmlspecialchars(ucfirst($contact['role'])); ?>
-                                </small>
+</a>
 
-                            </a>
+<?php endforeach; ?>
 
-                        <?php endforeach; ?>
+<?php else: ?>
 
-                    <?php else: ?>
+<div class="p-3 text-muted">
+No contacts available.
+</div>
 
-                        <div class="p-3 text-muted">
-                            No contacts available.
-                        </div>
+<?php endif; ?>
 
-                    <?php endif; ?>
+</div>
+</div>
+</div>
 
-                </div>
+<div class="col-md-8">
 
-            </div>
+<div class="card shadow-sm">
 
-        </div>
+<?php if ($selectedContact): ?>
 
+<div class="card-header bg-primary text-white">
 
-        <!-- CHAT AREA -->
+<strong>
+<?php echo htmlspecialchars($selectedContact['name']); ?>
+</strong>
 
-        <div class="col-md-8">
+<small>
+(<?php echo htmlspecialchars(ucfirst($selectedContact['role'])); ?>)
+</small>
 
-            <div class="card shadow-sm">
+</div>
 
-                <?php if ($selectedContact): ?>
+<div class="message-box" id="messageBox">
 
-                    <div class="card-header bg-primary text-white">
+<?php if (count($conversation) > 0): ?>
 
-                        <strong>
-                            <?php echo htmlspecialchars($selectedContact['name']); ?>
-                        </strong>
+<?php foreach ($conversation as $msg): ?>
 
-                        <small>
-                            (<?php echo htmlspecialchars(ucfirst($selectedContact['role'])); ?>)
-                        </small>
+<div class="<?php echo (int)$msg['sender_id'] === $user_id ? 'sent' : 'received'; ?>">
 
-                    </div>
+<strong>
+<?php echo htmlspecialchars($msg['sender_name']); ?>
+</strong>
 
-                    <div class="message-box" id="messageBox">
+<p class="mb-1">
+<?php echo nl2br(htmlspecialchars($msg['message_text'])); ?>
+</p>
 
-                        <?php if (count($conversation) > 0): ?>
+<small class="text-muted">
 
-                            <?php foreach ($conversation as $msg): ?>
+<?php echo htmlspecialchars($msg['created_at']); ?>
 
-                                <div class="<?php echo (int)$msg['sender_id'] === $user_id ? 'sent' : 'received'; ?>">
+<?php if ((int)$msg['sender_id'] === $user_id): ?>
 
-                                    <strong>
-                                        <?php echo htmlspecialchars($msg['sender_name']); ?>
-                                    </strong>
+<?php echo (int)$msg['is_read'] === 1 ? ' ✓✓ Read' : ' ✓ Sent'; ?>
 
-                                    <p class="mb-1">
-                                        <?php echo nl2br(htmlspecialchars($msg['message_text'])); ?>
-                                    </p>
+<?php endif; ?>
 
-                                    <small class="text-muted">
+</small>
 
-                                        <?php echo htmlspecialchars($msg['created_at']); ?>
+<?php if ((int)$msg['sender_id'] === $user_id): ?>
 
-                                        <?php if ((int)$msg['sender_id'] === $user_id): ?>
+<div class="mt-2">
 
-                                            <?php echo (int)$msg['is_read'] === 1 ? ' ✓✓ Read' : ' ✓ Sent'; ?>
+<a href="messages.php?with=<?php echo $selected_id; ?>&edit=<?php echo (int)$msg['message_id']; ?>"
+class="btn btn-sm btn-warning">
+Edit
+</a>
 
-                                        <?php endif; ?>
+<form method="POST" class="d-inline"
+onsubmit="return confirm('Are you sure you want to delete this message?');">
 
-                                    </small>
+<input type="hidden" name="csrf_token"
+value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
 
-                                </div>
+<input type="hidden" name="action" value="delete">
 
-                            <?php endforeach; ?>
+<input type="hidden" name="message_id"
+value="<?php echo (int)$msg['message_id']; ?>">
 
-                        <?php else: ?>
+<input type="hidden" name="receiver_id"
+value="<?php echo $selected_id; ?>">
 
-                            <p class="text-center text-muted mt-5">
-                                No messages yet. Start a conversation!
-                            </p>
+<button type="submit" class="btn btn-sm btn-danger">
+Delete
+</button>
 
-                        <?php endif; ?>
+</form>
 
-                    </div>
+</div>
 
-                    <div class="card-body">
+<?php endif; ?>
 
-                        <form method="POST">
+</div>
 
-                            <input type="hidden"
-                                   name="csrf_token"
-                                   value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+<?php endforeach; ?>
 
-                            <input type="hidden"
-                                   name="receiver_id"
-                                   value="<?php echo (int)$selected_id; ?>">
+<?php else: ?>
 
-                            <div class="input-group">
+<p class="text-center text-muted mt-5">
+No messages yet. Start a conversation!
+</p>
 
-                                <textarea
-                                    name="message_text"
-                                    class="form-control"
-                                    placeholder="Type your message..."
-                                    rows="2"
-                                    maxlength="10000"
-                                    required></textarea>
+<?php endif; ?>
 
-                                <button type="submit"
-                                        class="btn btn-primary">
-                                    Send
-                                </button>
+</div>
 
-                            </div>
+<div class="card-body">
 
-                        </form>
+<?php if ($editMessage): ?>
 
-                    </div>
+<h5>Edit Message</h5>
 
-                <?php else: ?>
+<form method="POST">
 
-                    <div class="card-body text-center p-5">
+<input type="hidden" name="csrf_token"
+value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
 
-                        <h5>Welcome to HearEase Messages</h5>
+<input type="hidden" name="action" value="edit">
 
-                        <p class="text-muted">
-                            Select a contact to start messaging.
-                        </p>
+<input type="hidden" name="message_id"
+value="<?php echo (int)$editMessage['message_id']; ?>">
 
-                    </div>
+<input type="hidden" name="receiver_id"
+value="<?php echo $selected_id; ?>">
 
-                <?php endif; ?>
+<textarea name="message_text" class="form-control mb-2"
+rows="3" maxlength="10000" required><?php
+echo htmlspecialchars($editMessage['message_text']);
+?></textarea>
 
-            </div>
+<button type="submit" class="btn btn-warning">
+Update Message
+</button>
 
-        </div>
+<a href="messages.php?with=<?php echo $selected_id; ?>"
+class="btn btn-secondary">
+Cancel
+</a>
 
-    </div>
+</form>
+
+<?php else: ?>
+
+<form method="POST">
+
+<input type="hidden" name="csrf_token"
+value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+
+<input type="hidden" name="action" value="send">
+
+<input type="hidden" name="receiver_id"
+value="<?php echo $selected_id; ?>">
+
+<div class="input-group">
+
+<textarea name="message_text"
+class="form-control"
+placeholder="Type your message..."
+rows="2"
+maxlength="10000"
+required></textarea>
+
+<button type="submit" class="btn btn-primary">
+Send
+</button>
+
+</div>
+
+</form>
+
+<?php endif; ?>
+
+</div>
+
+<?php else: ?>
+
+<div class="card-body text-center p-5">
+
+<h5>Welcome to HearEase Messages</h5>
+
+<p class="text-muted">
+Select a contact to start messaging.
+</p>
+
+</div>
+
+<?php endif; ?>
+
+</div>
+
+</div>
+
+</div>
 
 </div>
 
