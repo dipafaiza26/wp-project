@@ -9,7 +9,7 @@ if (!isset($_SESSION['user_id'])) {
 
 require_once __DIR__ . '/../config/database.php';
 
-$user_id = (int)$_SESSION['user_id'];
+$user_id = (int) $_SESSION['user_id'];
 $role = strtolower(trim($_SESSION['role'] ?? ''));
 
 $permissions = [
@@ -29,34 +29,33 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
+$csrf_token = $_SESSION['csrf_token'];
 $error = "";
 
-$selected_id = (int)($_GET['with'] ?? $_POST['receiver_id'] ?? 0);
+$selected_id = (int) ($_GET['with'] ?? $_POST['receiver_id'] ?? 0);
 
 // Handle POST requests
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (
         !isset($_POST['csrf_token']) ||
-        !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+        !hash_equals($csrf_token, $_POST['csrf_token'])
     ) {
         die("Invalid request.");
     }
 
     $action = $_POST['action'] ?? '';
 
-    // Send message
+    // Send message fallback (works if JavaScript is unavailable)
     if ($action === 'send') {
 
-        $receiver_id = (int)($_POST['receiver_id'] ?? 0);
+        $receiver_id = (int) ($_POST['receiver_id'] ?? 0);
         $message = trim($_POST['message_text'] ?? '');
 
         if ($receiver_id <= 0 || $message === '') {
-
             $error = "Please enter a message.";
 
         } elseif (strlen($message) > 10000) {
-
             $error = "Message is too long.";
 
         } else {
@@ -110,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Edit message
     elseif ($action === 'edit') {
 
-        $message_id = (int)($_POST['message_id'] ?? 0);
+        $message_id = (int) ($_POST['message_id'] ?? 0);
         $new_message = trim($_POST['message_text'] ?? '');
 
         if ($new_message === '' || strlen($new_message) > 10000) {
@@ -146,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Delete message
     elseif ($action === 'delete') {
 
-        $message_id = (int)($_POST['message_id'] ?? 0);
+        $message_id = (int) ($_POST['message_id'] ?? 0);
 
         $stmt = $pdo->prepare(
             "DELETE FROM messages
@@ -203,7 +202,7 @@ $conversation = [];
 
 foreach ($contacts as $contact) {
 
-    if ((int)$contact['user_id'] === $selected_id) {
+    if ((int) $contact['user_id'] === $selected_id) {
         $selectedContact = $contact;
         break;
     }
@@ -244,7 +243,7 @@ if ($selectedContact) {
 }
 
 // Load message for editing
-$edit_id = (int)($_GET['edit'] ?? 0);
+$edit_id = (int) ($_GET['edit'] ?? 0);
 $editMessage = null;
 
 if ($edit_id > 0 && $selectedContact) {
@@ -351,6 +350,7 @@ Communicate with other members of HearEase.
 
 <div class="row g-3">
 
+<!-- Contact List -->
 <div class="col-md-4">
 
 <div class="card shadow-sm">
@@ -365,9 +365,9 @@ Contacts
 
 <?php foreach ($contacts as $contact): ?>
 
-<a href="messages.php?with=<?php echo (int)$contact['user_id']; ?>"
+<a href="messages.php?with=<?php echo (int) $contact['user_id']; ?>"
 class="list-group-item list-group-item-action
-<?php echo $selected_id === (int)$contact['user_id'] ? 'active' : ''; ?>">
+<?php echo $selected_id === (int) $contact['user_id'] ? 'active' : ''; ?>">
 
 <strong>
 <?php echo htmlspecialchars($contact['name']); ?>
@@ -395,6 +395,7 @@ No contacts available.
 </div>
 </div>
 
+<!-- Conversation -->
 <div class="col-md-8">
 
 <div class="card shadow-sm">
@@ -413,13 +414,22 @@ No contacts available.
 
 </div>
 
-<div class="message-box" id="messageBox">
+<!-- Message Box -->
+<div
+class="message-box"
+id="messageBox"
+data-fetch-url="../api/fetch_messages.php"
+data-send-url="../api/send_messages.php"
+data-receiver-id="<?php echo $selected_id; ?>"
+data-user-id="<?php echo $user_id; ?>"
+data-csrf-token="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>"
+>
 
 <?php if (count($conversation) > 0): ?>
 
 <?php foreach ($conversation as $msg): ?>
 
-<div class="<?php echo (int)$msg['sender_id'] === $user_id ? 'sent' : 'received'; ?>">
+<div class="<?php echo (int) $msg['sender_id'] === $user_id ? 'sent' : 'received'; ?>">
 
 <strong>
 <?php echo htmlspecialchars($msg['sender_name']); ?>
@@ -433,19 +443,19 @@ No contacts available.
 
 <?php echo htmlspecialchars($msg['created_at']); ?>
 
-<?php if ((int)$msg['sender_id'] === $user_id): ?>
+<?php if ((int) $msg['sender_id'] === $user_id): ?>
 
-<?php echo (int)$msg['is_read'] === 1 ? ' ✓✓ Read' : ' ✓ Sent'; ?>
+<?php echo (int) $msg['is_read'] === 1 ? ' ✓✓ Read' : ' ✓ Sent'; ?>
 
 <?php endif; ?>
 
 </small>
 
-<?php if ((int)$msg['sender_id'] === $user_id): ?>
+<?php if ((int) $msg['sender_id'] === $user_id): ?>
 
 <div class="mt-2">
 
-<a href="messages.php?with=<?php echo $selected_id; ?>&edit=<?php echo (int)$msg['message_id']; ?>"
+<a href="messages.php?with=<?php echo $selected_id; ?>&edit=<?php echo (int) $msg['message_id']; ?>"
 class="btn btn-sm btn-warning">
 Edit
 </a>
@@ -454,12 +464,12 @@ Edit
 onsubmit="return confirm('Are you sure you want to delete this message?');">
 
 <input type="hidden" name="csrf_token"
-value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+value="<?php echo htmlspecialchars($csrf_token); ?>">
 
 <input type="hidden" name="action" value="delete">
 
 <input type="hidden" name="message_id"
-value="<?php echo (int)$msg['message_id']; ?>">
+value="<?php echo (int) $msg['message_id']; ?>">
 
 <input type="hidden" name="receiver_id"
 value="<?php echo $selected_id; ?>">
@@ -492,17 +502,19 @@ No messages yet. Start a conversation!
 
 <?php if ($editMessage): ?>
 
+<!-- Edit Form -->
+
 <h5>Edit Message</h5>
 
 <form method="POST">
 
 <input type="hidden" name="csrf_token"
-value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+value="<?php echo htmlspecialchars($csrf_token); ?>">
 
 <input type="hidden" name="action" value="edit">
 
 <input type="hidden" name="message_id"
-value="<?php echo (int)$editMessage['message_id']; ?>">
+value="<?php echo (int) $editMessage['message_id']; ?>">
 
 <input type="hidden" name="receiver_id"
 value="<?php echo $selected_id; ?>">
@@ -525,10 +537,12 @@ Cancel
 
 <?php else: ?>
 
-<form method="POST">
+<!-- Fetch API Send Form -->
+
+<form id="messageForm" method="POST">
 
 <input type="hidden" name="csrf_token"
-value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+value="<?php echo htmlspecialchars($csrf_token); ?>">
 
 <input type="hidden" name="action" value="send">
 
@@ -537,18 +551,29 @@ value="<?php echo $selected_id; ?>">
 
 <div class="input-group">
 
-<textarea name="message_text"
+<textarea
+id="messageInput"
+name="message_text"
 class="form-control"
 placeholder="Type your message..."
 rows="2"
 maxlength="10000"
 required></textarea>
 
-<button type="submit" class="btn btn-primary">
+<button type="submit" class="btn btn-primary" id="sendButton">
 Send
 </button>
 
 </div>
+
+<!-- Loading Indicator -->
+<div id="loadingIndicator" class="text-primary mt-2 d-none">
+<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+<span>Sending message...</span>
+</div>
+
+<!-- Status Message -->
+<div id="messageStatus" class="mt-2" role="status" aria-live="polite"></div>
 
 </form>
 
@@ -579,14 +604,14 @@ Select a contact to start messaging.
 </div>
 
 <script>
+const initialMessageBox = document.getElementById('messageBox');
 
-const messageBox = document.getElementById('messageBox');
-
-if (messageBox) {
-    messageBox.scrollTop = messageBox.scrollHeight;
+if (initialMessageBox) {
+    initialMessageBox.scrollTop = initialMessageBox.scrollHeight;
 }
-
 </script>
+
+<script src="../assets/js/message.js"></script>
 
 </body>
 </html>
