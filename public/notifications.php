@@ -14,8 +14,23 @@ $user_id = (int) $_SESSION['user_id'];
 $message = "";
 $messageType = "";
 
-// Handle Mark as Read
+/* CSRF TOKEN */
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$csrf_token = $_SESSION['csrf_token'];
+
+/* HANDLE MARK AS READ AND DELETE */
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    $posted_token = $_POST['csrf_token'] ?? '';
+
+    if (!hash_equals($csrf_token, $posted_token)) {
+        die("Invalid CSRF token.");
+    }
 
     $action = $_POST['action'] ?? '';
 
@@ -25,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         FILTER_VALIDATE_INT
     );
 
-    if ($notification_id) {
+    if ($notification_id && $notification_id > 0) {
 
         if ($action === 'read') {
 
@@ -36,7 +51,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  AND user_id = ?"
             );
 
-            $stmt->execute([$notification_id, $user_id]);
+            $stmt->execute([
+                $notification_id,
+                $user_id
+            ]);
 
             header("Location: notifications.php?read=1");
             exit;
@@ -49,7 +67,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  AND user_id = ?"
             );
 
-            $stmt->execute([$notification_id, $user_id]);
+            $stmt->execute([
+                $notification_id,
+                $user_id
+            ]);
 
             header("Location: notifications.php?deleted=1");
             exit;
@@ -57,18 +78,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Success messages
+/* SUCCESS MESSAGES */
+
 if (isset($_GET['read'])) {
+
     $message = "Notification marked as read!";
     $messageType = "success";
+
 } elseif (isset($_GET['deleted'])) {
+
     $message = "Notification deleted successfully!";
     $messageType = "success";
 }
 
-// Get notifications
+/* GET NOTIFICATIONS */
+
 $stmt = $pdo->prepare(
-    "SELECT * FROM notifications
+    "SELECT *
+     FROM notifications
      WHERE user_id = ?
      ORDER BY created_at DESC"
 );
@@ -77,13 +104,18 @@ $stmt->execute([$user_id]);
 
 $notifications = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+/* COUNT UNREAD NOTIFICATIONS */
+
 $unreadCount = 0;
 
 foreach ($notifications as $notification) {
-    if (!$notification['is_read']) {
+
+    if (!(int) $notification['is_read']) {
         $unreadCount++;
     }
 }
+
+$totalNotifications = count($notifications);
 
 ?>
 
@@ -93,80 +125,177 @@ foreach ($notifications as $notification) {
 <head>
 
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Notifications - HearEase</title>
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-          rel="stylesheet">
+    <title>Notifications | HearEase</title>
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <link rel="stylesheet" href="../assets/css/style.css">
 
 </head>
 
-<body class="bg-light">
+<body>
 
-<div class="container py-5">
+<!-- NAVBAR -->
 
-    <!-- Header -->
+<nav class="navbar navbar-expand-lg">
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="container">
 
-        <h2>My Notifications</h2>
-
-        <a href="dashboard.php" class="btn btn-secondary">
-            Dashboard
+        <a class="navbar-brand fw-bold" href="dashboard.php">
+            HearEase
         </a>
+
+        <div class="ms-auto">
+
+            <a href="dashboard.php"
+               class="btn btn-outline-primary btn-sm">
+
+                Back to Dashboard
+
+            </a>
+
+        </div>
 
     </div>
 
-    <!-- Messages -->
+</nav>
+
+
+<!-- MAIN CONTAINER -->
+
+<div class="container notifications-page">
+
+    <!-- PAGE HEADER -->
+
+    <div class="mb-4">
+
+        <h2 class="notification-heading">
+            My Notifications
+        </h2>
+
+        <p class="notification-subtitle mb-0">
+            Stay updated with your latest HearEase activities.
+        </p>
+
+    </div>
+
+
+    <!-- SUCCESS MESSAGE -->
 
     <?php if ($message): ?>
 
-        <div class="alert alert-<?php echo $messageType; ?>">
+        <div class="alert alert-<?php echo htmlspecialchars($messageType); ?> alert-dismissible fade show"
+             role="alert">
+
             <?php echo htmlspecialchars($message); ?>
+
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="alert"
+                    aria-label="Close">
+            </button>
+
         </div>
 
     <?php endif; ?>
 
-    <!-- Unread Count -->
 
-    <div class="alert alert-info">
-        You have <?php echo $unreadCount; ?> unread notification(s).
+    <!-- NOTIFICATION SUMMARY -->
+
+    <div class="notification-summary">
+
+        <div>
+
+            <div class="summary-label">
+                Unread Notifications
+            </div>
+
+            <div class="summary-number">
+                <?php echo $unreadCount; ?>
+            </div>
+
+            <small class="text-muted">
+                You have <?php echo $unreadCount; ?> unread notification(s).
+            </small>
+
+        </div>
+
+        <div class="text-end">
+
+            <span class="badge rounded-pill"
+                  style="background:#164E63; color:white; padding:10px 14px;">
+
+                <?php echo $totalNotifications; ?> Total
+
+            </span>
+
+        </div>
+
     </div>
 
-    <!-- Notification History -->
 
-    <h4 class="mb-3">Notification History</h4>
+    <!-- NOTIFICATION HISTORY -->
+
+    <h4 class="notification-section-title">
+        Notification History
+    </h4>
+
 
     <?php if (empty($notifications)): ?>
 
-        <div class="alert alert-info">
-            No notifications available.
+        <!-- EMPTY STATE -->
+
+        <div class="empty-notifications">
+
+            <h5>No Notifications Yet</h5>
+
+            <p class="mb-0">
+                You are all caught up! New notifications will appear here.
+            </p>
+
         </div>
 
     <?php else: ?>
 
+
         <?php foreach ($notifications as $notification): ?>
 
-            <div class="card mb-3 shadow-sm">
+            <?php
+                $isRead = (int) $notification['is_read'] === 1;
+            ?>
 
-                <div class="card-body">
+            <div class="notification-card <?php echo $isRead ? 'read' : 'unread'; ?>">
 
-                    <div class="d-flex justify-content-between align-items-center">
+                <div class="notification-card-body">
 
-                        <h5>
+
+                    <!-- TITLE AND STATUS -->
+
+                    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+
+                        <h5 class="notification-title">
+
                             <?php echo htmlspecialchars($notification['title']); ?>
+
                         </h5>
 
-                        <?php if ($notification['is_read']): ?>
 
-                            <span class="badge bg-success">
+                        <?php if ($isRead): ?>
+
+                            <span class="status-badge status-read">
                                 Read
                             </span>
 
                         <?php else: ?>
 
-                            <span class="badge bg-warning text-dark">
+                            <span class="status-badge status-unread">
                                 Unread
                             </span>
 
@@ -174,39 +303,65 @@ foreach ($notifications as $notification) {
 
                     </div>
 
-                    <p class="mt-2">
+
+                    <!-- NOTIFICATION BODY -->
+
+                    <p class="notification-body">
+
                         <?php echo nl2br(htmlspecialchars($notification['body'])); ?>
+
                     </p>
 
-                    <small class="text-muted">
-                        Type:
-                        <?php echo htmlspecialchars($notification['type'] ?? 'general'); ?>
-                    </small>
 
-                    <br>
+                    <!-- NOTIFICATION DETAILS -->
 
-                    <small class="text-muted">
-                        <?php echo htmlspecialchars($notification['created_at']); ?>
-                    </small>
+                    <div class="notification-meta">
 
-                    <!-- Action Buttons -->
+                        <span>
+                            Type:
+                            <?php echo htmlspecialchars($notification['type'] ?? 'general'); ?>
+                        </span>
 
-                    <div class="mt-3 d-flex gap-2 flex-wrap">
+                        <span>
+                            <?php echo htmlspecialchars($notification['created_at']); ?>
+                        </span>
 
-                        <?php if (!$notification['is_read']): ?>
+                    </div>
+
+
+                    <!-- ACTION BUTTONS -->
+
+                    <div class="notification-actions">
+
+
+                        <?php if (!$isRead): ?>
+
+                            <!-- MARK AS READ -->
 
                             <form method="POST">
 
-                                <input type="hidden"
-                                       name="action"
-                                       value="read">
+                                <input
+                                    type="hidden"
+                                    name="csrf_token"
+                                    value="<?php echo htmlspecialchars($csrf_token); ?>"
+                                >
 
-                                <input type="hidden"
-                                       name="notification_id"
-                                       value="<?php echo (int) $notification['notification_id']; ?>">
+                                <input
+                                    type="hidden"
+                                    name="action"
+                                    value="read"
+                                >
 
-                                <button type="submit"
-                                        class="btn btn-primary btn-sm">
+                                <input
+                                    type="hidden"
+                                    name="notification_id"
+                                    value="<?php echo (int) $notification['notification_id']; ?>"
+                                >
+
+                                <button
+                                    type="submit"
+                                    class="btn btn-primary btn-sm"
+                                >
 
                                     Mark as Read
 
@@ -216,21 +371,36 @@ foreach ($notifications as $notification) {
 
                         <?php endif; ?>
 
-                        <!-- Delete -->
 
-                        <form method="POST"
-                              onsubmit="return confirm('Are you sure you want to delete this notification?');">
+                        <!-- DELETE -->
 
-                            <input type="hidden"
-                                   name="action"
-                                   value="delete">
+                        <form
+                            method="POST"
+                            onsubmit="return confirm('Are you sure you want to delete this notification?');"
+                        >
 
-                            <input type="hidden"
-                                   name="notification_id"
-                                   value="<?php echo (int) $notification['notification_id']; ?>">
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="<?php echo htmlspecialchars($csrf_token); ?>"
+                            >
 
-                            <button type="submit"
-                                    class="btn btn-danger btn-sm">
+                            <input
+                                type="hidden"
+                                name="action"
+                                value="delete"
+                            >
+
+                            <input
+                                type="hidden"
+                                name="notification_id"
+                                value="<?php echo (int) $notification['notification_id']; ?>"
+                            >
+
+                            <button
+                                type="submit"
+                                class="btn btn-outline-danger btn-sm"
+                            >
 
                                 Delete
 
@@ -246,9 +416,16 @@ foreach ($notifications as $notification) {
 
         <?php endforeach; ?>
 
+
     <?php endif; ?>
 
 </div>
 
+
+<!-- BOOTSTRAP JS -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
 </body>
+
 </html>

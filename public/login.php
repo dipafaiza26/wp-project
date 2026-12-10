@@ -66,7 +66,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 <html lang="en">
 
 <head>
-
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
@@ -75,32 +74,58 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
           rel="stylesheet">
 
+    <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 
-<body class="bg-light">
+<body class="auth-page">
 
-<div class="container min-vh-100 d-flex justify-content-center align-items-center">
+<div class="auth-shell">
 
-    <div class="card shadow p-4" style="max-width: 450px; width: 100%;">
+    <div class="auth-intro">
 
-        <div class="text-center mb-4">
+        <div class="auth-brand">HearEase</div>
 
-            <h2 class="text-primary fw-bold">HearEase</h2>
+        <h1>Communication without barriers.</h1>
 
-            <h4 class="mt-3">Login to Your Account</h4>
+        <p>
+            A supportive community where Deaf and Hard-of-Hearing
+            individuals can connect, communicate and access services.
+        </p>
 
-            <p class="text-muted">
-                Welcome back! Please login to continue.
-            </p>
-
+        <div class="auth-feature">
+            <span>✓</span> Accessible communication support
         </div>
 
-        <?php if ($error): ?>
+        <div class="auth-feature">
+            <span>✓</span> Visual notifications and alerts
+        </div>
 
+        <div class="auth-feature">
+            <span>✓</span> Appointments and community resources
+        </div>
+
+        <div class="auth-feature">
+            <span>✓</span> A connected and supportive community
+        </div>
+
+        <div class="auth-footer">
+            HearEase | Accessibility for Everyone
+        </div>
+
+    </div>
+
+    <div class="auth-form-wrap">
+
+        <h2>Welcome Back!</h2>
+
+        <p class="auth-description">
+            Sign in to your HearEase account to continue.
+        </p>
+
+        <?php if ($error): ?>
             <div class="alert alert-danger">
                 <?php echo htmlspecialchars($error); ?>
             </div>
-
         <?php endif; ?>
 
         <form method="POST">
@@ -142,21 +167,19 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             </div>
 
-            <button type="submit" class="btn btn-primary w-100">
-                Login
+            <button type="submit" class="btn auth-submit w-100">
+                Sign In
             </button>
 
         </form>
 
         <div class="text-center mt-4">
 
-            <p class="mb-0">
+            <p class="mb-0 text-muted">
                 Don't have an account?
-
-                <a href="signup.php" class="text-decoration-none fw-bold">
-                    Sign Up
+                <a href="signup.php" class="auth-link">
+                    Create an Account
                 </a>
-
             </p>
 
         </div>
@@ -166,14 +189,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 </div>
 
 <script>
-
 document.getElementById('showPassword').addEventListener('change', function () {
-
     document.getElementById('password').type =
         this.checked ? 'text' : 'password';
-
 });
-
 </script>
 
 </body>

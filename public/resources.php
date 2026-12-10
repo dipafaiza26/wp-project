@@ -22,14 +22,12 @@ if (!is_dir($uploadDir)) {
     mkdir($uploadDir, 0755, true);
 }
 
-// CSRF Token
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
 $csrfToken = $_SESSION['csrf_token'];
 
-// Allowed file types
 $allowedTypes = [
     'pdf' => 'application/pdf',
     'jpg' => 'image/jpeg',
@@ -39,7 +37,6 @@ $allowedTypes = [
     'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 ];
 
-// Validate uploaded file
 function validateResourceFile($file, $allowedTypes)
 {
     if (!isset($file) || $file['error'] !== UPLOAD_ERR_OK) {
@@ -69,7 +66,6 @@ function validateResourceFile($file, $allowedTypes)
     return "";
 }
 
-// Remove physical file
 function removeResourceFile($filePath, $uploadDir)
 {
     $fileName = basename($filePath);
@@ -85,7 +81,6 @@ function removeResourceFile($filePath, $uploadDir)
     }
 }
 
-// Handle Admin Actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$isAdmin) {
@@ -102,7 +97,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = $_POST['action'] ?? '';
 
-    // CREATE
     if ($action === 'create') {
 
         $title = trim($_POST['title'] ?? '');
@@ -176,7 +170,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // UPDATE
     elseif ($action === 'update') {
 
         $resource_id = (int) ($_POST['resource_id'] ?? 0);
@@ -286,7 +279,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // DELETE
     elseif ($action === 'delete') {
 
         $resource_id = (int) ($_POST['resource_id'] ?? 0);
@@ -336,7 +328,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Success Messages
 if (isset($_GET['created'])) {
     $message = "Resource uploaded successfully!";
 } elseif (isset($_GET['updated'])) {
@@ -344,10 +335,6 @@ if (isset($_GET['created'])) {
 } elseif (isset($_GET['deleted'])) {
     $message = "Resource deleted successfully!";
 }
-
-// ==================================
-// SEARCH, FILTER AND PAGINATION
-// ==================================
 
 $search = trim($_GET['search'] ?? '');
 $selectedCategory = trim($_GET['category'] ?? '');
@@ -358,13 +345,11 @@ $page = max(1, (int) ($_GET['page'] ?? 1));
 $where = [];
 $params = [];
 
-// Search by title
 if ($search !== '') {
     $where[] = "r.title LIKE ?";
     $params[] = "%" . $search . "%";
 }
 
-// Filter by category
 if ($selectedCategory !== '') {
     $where[] = "r.category = ?";
     $params[] = $selectedCategory;
@@ -376,7 +361,6 @@ if (!empty($where)) {
     $whereSQL = " WHERE " . implode(" AND ", $where);
 }
 
-// Count matching resources
 $countSQL = "SELECT COUNT(*) FROM resources r" . $whereSQL;
 
 $countStmt = $pdo->prepare($countSQL);
@@ -384,7 +368,6 @@ $countStmt->execute($params);
 
 $totalResources = (int) $countStmt->fetchColumn();
 
-// Pagination
 $totalPages = max(1, (int) ceil($totalResources / $limit));
 
 if ($page > $totalPages) {
@@ -393,7 +376,6 @@ if ($page > $totalPages) {
 
 $offset = ($page - 1) * $limit;
 
-// Fetch resources
 $resourceSQL = "
     SELECT r.*, u.name AS admin_name
     FROM resources r
@@ -408,7 +390,6 @@ $stmt->execute($params);
 
 $resources = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Available categories
 $categoryStmt = $pdo->query(
     "SELECT DISTINCT category
      FROM resources
@@ -418,7 +399,6 @@ $categoryStmt = $pdo->query(
 
 $availableCategories = $categoryStmt->fetchAll(PDO::FETCH_COLUMN);
 
-// Pagination URL
 function paginationUrl($pageNumber, $search, $category)
 {
     return 'resources.php?' . http_build_query([
@@ -431,35 +411,166 @@ function paginationUrl($pageNumber, $search, $category)
 ?>
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 
 <head>
 
     <meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Resources - HearEase</title>
+
+    <script>
+        const savedTheme = localStorage.getItem('hearease-theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+    </script>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
           rel="stylesheet">
 
+    <link rel="stylesheet" href="../assets/css/style.css">
+
+    <style>
+        :root {
+            --resource-bg: #f4f8fb;
+            --resource-card: #ffffff;
+            --resource-text: #243746;
+            --resource-muted: #6c757d;
+            --resource-border: #dee2e6;
+            --resource-input: #ffffff;
+            --resource-navbar: #087f8c;
+        }
+
+        :root[data-theme="dark"] {
+            --resource-bg: #121c27;
+            --resource-card: #1e2b38;
+            --resource-text: #e7edf3;
+            --resource-muted: #aab8c5;
+            --resource-border: #394b5c;
+            --resource-input: #263747;
+            --resource-navbar: #142b3b;
+        }
+
+        body.resources-page {
+            background: var(--resource-bg);
+            color: var(--resource-text);
+            transition: background 0.3s, color 0.3s;
+        }
+
+        .resources-navbar {
+            background: var(--resource-navbar);
+        }
+
+        .resources-page .card {
+            background: var(--resource-card);
+            color: var(--resource-text);
+            border: 1px solid var(--resource-border);
+        }
+
+        .resources-page .card-header {
+            background: var(--resource-card) !important;
+            color: var(--resource-text);
+            border-bottom: 1px solid var(--resource-border);
+        }
+
+        .resources-page .form-control,
+        .resources-page .form-select {
+            background-color: var(--resource-input);
+            color: var(--resource-text);
+            border-color: var(--resource-border);
+        }
+
+        .resources-page .form-control:focus,
+        .resources-page .form-select:focus {
+            background-color: var(--resource-input);
+            color: var(--resource-text);
+            border-color: #0d6efd;
+        }
+
+        .resources-page .form-control::placeholder {
+            color: var(--resource-muted);
+        }
+
+        .resources-page .form-select option {
+            background: var(--resource-card);
+            color: var(--resource-text);
+        }
+
+        .resources-page .text-muted {
+            color: var(--resource-muted) !important;
+        }
+
+        .resources-page .text-dark {
+            color: var(--resource-text) !important;
+        }
+
+        .resources-page hr {
+            border-color: var(--resource-border);
+        }
+
+        .resources-page .page-link {
+            background: var(--resource-card);
+            color: var(--resource-text);
+            border-color: var(--resource-border);
+        }
+
+        .resources-page .page-item.active .page-link {
+            background: #0d6efd;
+            color: #ffffff;
+            border-color: #0d6efd;
+        }
+
+        .resources-page .page-item.disabled .page-link {
+            background: var(--resource-bg);
+            color: var(--resource-muted);
+        }
+
+        .resources-page details summary {
+            cursor: pointer;
+        }
+
+        .theme-toggle {
+            border: 1px solid rgba(255,255,255,0.7);
+            background: transparent;
+            color: #ffffff;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .theme-toggle:hover {
+            background: rgba(255,255,255,0.15);
+        }
+
+        .resources-page .alert {
+            border-radius: 8px;
+        }
+    </style>
+
 </head>
 
-<body class="bg-light">
+<body class="resources-page">
 
-<nav class="navbar navbar-dark bg-primary">
+<nav class="navbar navbar-dark resources-navbar">
 
-    <div class="container">
+    <div class="container py-3 resources-container">
 
         <a href="dashboard.php" class="navbar-brand fw-bold">
             HearEase
         </a>
 
-        <a href="dashboard.php" class="btn btn-light btn-sm">
-            Dashboard
-        </a>
+        <div class="d-flex gap-2 align-items-center">
+
+            <button type="button" id="themeToggle" class="theme-toggle">
+                🌙 Dark Mode
+            </button>
+
+            <a href="dashboard.php" class="btn btn-light btn-sm">
+                Dashboard
+            </a>
+
+        </div>
 
     </div>
 
@@ -484,9 +595,6 @@ function paginationUrl($pageNumber, $search, $category)
             <?= htmlspecialchars($error) ?>
         </div>
     <?php endif; ?>
-
-
-    <!-- ADMIN UPLOAD FORM -->
 
     <?php if ($isAdmin): ?>
 
@@ -519,8 +627,7 @@ function paginationUrl($pageNumber, $search, $category)
 
                         <label class="form-label">Category</label>
 
-                        <select name="category"
-                                class="form-select" required>
+                        <select name="category" class="form-select" required>
 
                             <option value="">Select Category</option>
                             <option value="Sign Language">Sign Language</option>
@@ -571,12 +678,9 @@ function paginationUrl($pageNumber, $search, $category)
 
     <?php endif; ?>
 
-
-    <!-- SEARCH AND FILTER -->
-
     <div class="card shadow-sm mb-4">
 
-        <div class="card-header bg-white">
+        <div class="card-header">
             <h5 class="mb-0">Search & Filter Resources</h5>
         </div>
 
@@ -645,9 +749,6 @@ function paginationUrl($pageNumber, $search, $category)
         </div>
 
     </div>
-
-
-    <!-- RESOURCE LIST -->
 
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
 
@@ -724,9 +825,6 @@ function paginationUrl($pageNumber, $search, $category)
                                 </div>
 
                             <?php endif; ?>
-
-
-                            <!-- ADMIN EDIT AND DELETE -->
 
                             <?php if ($isAdmin): ?>
 
@@ -890,9 +988,6 @@ function paginationUrl($pageNumber, $search, $category)
 
     </div>
 
-
-    <!-- PAGINATION -->
-
     <?php if ($totalPages > 1): ?>
 
         <nav aria-label="Resource pagination" class="mt-4">
@@ -942,7 +1037,6 @@ function paginationUrl($pageNumber, $search, $category)
 
     <?php endif; ?>
 
-
     <p class="text-center text-muted mt-3">
 
         Showing
@@ -958,6 +1052,33 @@ function paginationUrl($pageNumber, $search, $category)
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    const themeToggle = document.getElementById('themeToggle');
+
+    function applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+
+        localStorage.setItem('hearease-theme', theme);
+
+        if (theme === 'dark') {
+            themeToggle.innerHTML = '☀️ Light Mode';
+        } else {
+            themeToggle.innerHTML = '🌙 Dark Mode';
+        }
+    }
+
+    applyTheme(
+        localStorage.getItem('hearease-theme') || 'light'
+    );
+
+    themeToggle.addEventListener('click', function () {
+        const currentTheme =
+            document.documentElement.getAttribute('data-theme');
+
+        applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+    });
+</script>
 
 </body>
 </html>
