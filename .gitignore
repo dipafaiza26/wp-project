@@ -6,3 +6,15 @@
 /.idea/
 .vscode/
 /config/database.php
+# Environment files
+.env
+.env.*
+!.env.example
+
+# MCP environment files
+mcp/.env
+mcp/.env.*
+!mcp/.env.example
+
+# MCP dependencies
+mcp/node_modules/
